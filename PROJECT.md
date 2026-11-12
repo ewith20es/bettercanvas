@@ -1,6 +1,6 @@
 # Better Canvas — current project context
 
-Last updated: **November 4, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
+Last updated: **November 11, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
 and [CHANGELOG.md](CHANGELOG.md) for history.
 
 ## Purpose and stack
@@ -22,6 +22,9 @@ optional Canvas offline storage. One Render web service serves frontend and API.
   and Render state before treating this dated snapshot as current.
 
 ## Current work and verification
+
+November 11: assignment details open Canvas app links on iOS/Android and offer
+a browser fallback. Build/typecheck passed; physical-device launch unverified.
 
 November 4: quarter filtering now recognizes MP2 Interim and other MP/Q
 labels with an Interim suffix. Regression covers Q1 additions and overrides

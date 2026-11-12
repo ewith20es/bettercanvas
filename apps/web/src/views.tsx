@@ -1250,6 +1250,12 @@ export function Detail({
   close,
   updatePrefs,
 }: ViewProps & { a: Assignment; close: () => void }) {
+  const mobile =
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const canvasAppUrl = mobile && /^https:\/\/mcpsmd\.instructure\.com(?:\/|$)/i.test(a.url)
+    ? a.url.replace(/^https:/i, "canvas-courses:")
+    : null;
   const ref = useRef<HTMLDialogElement>(null),
     c = data.courses.find((c) => c.id === a.courseId)!,
     s = statusOf(a, now, inPerson(a, prefs));
@@ -1369,12 +1375,18 @@ export function Detail({
         </p>
         <a
           className="button primary"
-          href={a.url}
-          target="_blank"
+          href={canvasAppUrl ?? a.url}
+          target={canvasAppUrl ? "_self" : "_blank"}
           rel="noreferrer"
         >
           Open in Canvas <ExternalLink size={16} />
         </a>
+        {canvasAppUrl && (
+          <p className="field-help">
+            <a href={a.url} target="_blank" rel="noreferrer">Open in browser</a>
+            {" if the Canvas app isn’t installed."}
+          </p>
+        )}
       </div>
     </dialog>
   );

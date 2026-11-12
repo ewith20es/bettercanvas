@@ -4,6 +4,17 @@ Newest entries first. Record what changed, why, verification, and unfinished wor
 Older entries below were reconstructed from Git history and session records; they
 are not claims of fresh testing. Current context lives in [PROJECT.md](PROJECT.md).
 
+## 2026-11-11 — Open Canvas assignments in the mobile app
+
+The assignment detail button uses Canvas Student's canvas-courses scheme on
+iOS and Android, including iPads reporting a desktop user agent. Mobile users
+also have an explicit browser link when the app is unavailable. Only MCPS
+HTTPS links are converted. Typecheck and production build passed. Opening the
+installed Canvas app on a physical phone remains unverified.
+
+Scheme references: [iOS registration](https://github.com/instructure/canvas-ios/blob/master/Student/Student/Info.plist)
+and [Android registration](https://github.com/instructure/canvas-android/blob/master/apps/student/src/main/AndroidManifest.xml).
+
 ## 2026-11-04 — Recognize interim marking periods
 
 MP2 Interim now resolves to quarter 2 when filtering Canvas additions and
