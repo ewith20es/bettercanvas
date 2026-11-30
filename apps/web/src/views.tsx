@@ -41,7 +41,7 @@ import {
   type Snapshot,
   type Status,
 } from "../../../packages/domain/src";
-import type { Preferences } from "./data";
+import { api, type Preferences } from "./data";
 import { SUPPORT_DISCORD_URL } from "./support";
 import { TokenExpirySettings } from "./TokenExpiry";
 import {
@@ -1242,6 +1242,40 @@ export function Settings(
     </div>
   );
 }
+function AssignmentInstructions({ a }: { a: Assignment }) {
+  const [loading, setLoading] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  async function read() {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await api<{ text: string }>(
+        `courses/${encodeURIComponent(a.courseId)}/assignments/${encodeURIComponent(a.id)}/instructions`,
+      );
+      setText(result.text);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to load instructions.");
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <section className="assignment-instructions" aria-label="Assignment instructions" aria-live="polite">
+      {text === null ? (
+        <button className="button" disabled={loading} onClick={() => void read()}>
+          {loading ? "Loading instructions…" : error ? "Retry instructions" : "View instructions"}
+        </button>
+      ) : (
+        <>
+          <h3>Instructions</h3>
+          <p>{text || "Canvas has no written instructions for this assignment."}</p>
+        </>
+      )}
+      {error && <p>{error}</p>}
+    </section>
+  );
+}
 export function Detail({
   a,
   data,
@@ -1368,11 +1402,11 @@ export function Detail({
             </dd>
           </div>
         </dl>
-        <p className="field-help">
-          {data.demo
-            ? "This is a sample assignment. The link opens your Canvas homepage."
-            : "Read the full instructions and submit your work in Canvas."}
-        </p>
+        {data.demo ? (
+          <p className="field-help">This is a sample assignment. The link opens your Canvas homepage.</p>
+        ) : !a.locked && (
+          <AssignmentInstructions key={`${a.courseId}/${a.id}`} a={a} />
+        )}
         <a
           className="button primary"
           href={canvasAppUrl ?? a.url}

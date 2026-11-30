@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { demoSnapshot } from "../../../packages/domain/src/demo";
 import type { Snapshot } from "../../../packages/domain/src";
-import { CanvasClient } from "./canvas";
+import { CanvasClient, CanvasError } from "./canvas";
 import { registerGradebook, type SynergyFactory } from "./gradebook-routes";
 import { rememberKey } from "./remember";
 import { sessionAge, SessionStore } from "./sessions";
@@ -28,7 +28,7 @@ export type Config = {
 };
 export async function buildApp(
   config: Config,
-  client?: Pick<CanvasClient, "sync">,
+  client?: Pick<CanvasClient, "sync"> & Partial<Pick<CanvasClient, "instructions">>,
   synergyFactory?: SynergyFactory,
   webFactory?: (cookie: string) => GradebookClient,
 ) {
@@ -192,6 +192,21 @@ export async function buildApp(
   app.get(
     "/api/snapshot",
     async () => snapshot ?? (!config.token ? demoSnapshot() : null),
+  );
+  app.get<{ Params: { courseId: string; assignmentId: string } }>(
+    "/api/courses/:courseId/assignments/:assignmentId/instructions",
+    { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      if (!config.token || !live.instructions)
+        return reply.code(404).send({ error: "Live assignment instructions are unavailable." });
+      try {
+        const { courseId, assignmentId } = req.params;
+        return { text: await live.instructions(courseId, assignmentId) };
+      } catch (e) {
+        if (e instanceof CanvasError) return reply.code(e.status).send({ error: e.message });
+        return reply.code(502).send({ error: "Unable to read the instructions from Canvas." });
+      }
+    },
   );
   app.post(
     "/api/sync",

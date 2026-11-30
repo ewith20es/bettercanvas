@@ -4,6 +4,26 @@ import { demoSnapshot } from "../packages/domain/src/demo";
 const origin = "https://mcpsmd.instructure.com";
 const json = (body: unknown, headers?: HeadersInit) =>
   new Response(JSON.stringify(body), { headers });
+it("reads assignment instructions as plain text and keeps math image labels", async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(json({
+    id: 34,
+    description: "<style>custom</style><p>Find &amp; simplify:</p><ul><li><img alt='sin(x)' /></li></ul>",
+  }));
+  const client = new CanvasClient(origin, "test", fetcher);
+  expect(await client.instructions("12", "34")).toBe("Find & simplify:\n• sin(x)");
+  expect(String(fetcher.mock.calls[0][0])).toContain("/api/v1/courses/12/assignments/34?");
+});
+it("honors assignment visibility and returns empty instructions when none are posted", async () => {
+  for (const fields of [{ published: false }, { locked_for_user: true }, { submission: { assignment_visible: false } }]) {
+    const client = new CanvasClient(origin, "test", vi.fn().mockResolvedValue(json({ id: 34, ...fields })));
+    await expect(client.instructions("12", "34")).rejects.toThrow(/locked|unavailable/);
+  }
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(json({ id: 34, description: null }));
+  const client = new CanvasClient(origin, "test", fetcher);
+  await expect(client.instructions("bad", "34")).rejects.toThrow("Invalid assignment");
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(await client.instructions("12", "34")).toBe("");
+});
 it("follows next links and supplies the token only in the header", async () => {
   const fetcher = vi
     .fn<typeof fetch>()

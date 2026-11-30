@@ -17,10 +17,13 @@ it.each([undefined, "", "1234567"])(
   },
 );
 it("accepts an eight-character passphrase while protecting data, checking origins, and invalidating signed-out sessions", async () => {
-  const client = { sync: vi.fn() };
+  const client = { sync: vi.fn(), instructions: vi.fn().mockResolvedValue("Sketch a graph.") };
   const app = await buildApp(config, client);
   try {
     expect((await app.inject("/api/snapshot")).statusCode).toBe(401);
+    const instructions = "/api/courses/12/assignments/34/instructions";
+    expect((await app.inject(instructions)).statusCode).toBe(401);
+    expect(client.instructions).not.toHaveBeenCalled();
     expect(
       (
         await app.inject({
@@ -53,6 +56,10 @@ it("accepts an eight-character passphrase while protecting data, checking origin
     expect(cookie).toContain("Secure");
     expect(cookie).toContain("SameSite=Strict");
     const headers = { origin, cookie: cookie.split(";")[0] };
+    const detail = await app.inject({ url: instructions, headers });
+    expect(detail.json()).toEqual({ text: "Sketch a graph." });
+    expect(detail.headers["cache-control"]).toContain("no-store");
+    expect(client.instructions).toHaveBeenCalledWith("12", "34");
     const snapshot = await app.inject({ url: "/api/snapshot", headers });
     expect(snapshot.statusCode).toBe(200);
     expect(snapshot.headers["cache-control"]).toContain("no-store");

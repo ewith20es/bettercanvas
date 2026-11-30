@@ -1385,3 +1385,10 @@ input:not([type="checkbox"]):not([type="color"]) {
     max-width: 100%;
   }
 }
+
+.assignment-instructions { margin: 1em 0; }
+.assignment-instructions p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
