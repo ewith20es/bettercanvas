@@ -4,7 +4,16 @@ Newest entries first. Record what changed, why, verification, and unfinished wor
 Older entries below were reconstructed from Git history and session records; they
 are not claims of fresh testing. Current context lives in [PROJECT.md](PROJECT.md).
 
-## 2026-11-11 — Open Canvas assignments in the mobile app
+## 2026-11-29 - Read assignment instructions in Better Canvas
+
+Added a View instructions button and an authenticated, read-only endpoint for
+one Canvas assignment. It displays plain text, lists, and image labels, keeps
+descriptions out of bulk and offline snapshots, and honors Canvas visibility.
+Typecheck and production build passed. 237 of 238 tests passed, including all
+Canvas and authentication tests. An unrelated StudentVUE fixture expects MP1
+while the current date selects MP2. Live deployment and verification are pending.
+
+## 2026-11-11 - Open Canvas assignments in the mobile app
 
 The assignment detail button uses Canvas Student's canvas-courses scheme on
 iOS and Android, including iPads reporting a desktop user agent. Mobile users

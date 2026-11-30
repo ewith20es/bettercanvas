@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { load } from "cheerio";
 import type {
   Assignment,
   Course,
@@ -214,6 +215,33 @@ export class CanvasClient {
       );
     }
     throw new CanvasError(502, "Canvas is temporarily unavailable.");
+  }
+  async instructions(courseId: string, assignmentId: string): Promise<string> {
+    if (![courseId, assignmentId].every(value => /^[0-9]+$/.test(value)))
+      throw new CanvasError(400, "Invalid assignment.");
+    const response = await this.request(`/api/v1/courses/${courseId}/assignments/${assignmentId}?include[]=submission`);
+    const assignment = assignmentSchema.pick({ id: true, published: true, locked_for_user: true, submission: true })
+      .extend({ description: z.string().nullish() }).parse(await response.json());
+    if (assignment.id !== assignmentId || assignment.published === false || assignment.submission?.assignment_visible === false)
+      throw new CanvasError(404, "This assignment is unavailable.");
+    if (assignment.locked_for_user)
+      throw new CanvasError(403, "Canvas has locked this assignment.");
+
+    const $ = load(assignment.description ?? "", {}, false);
+    $("script, style, template, noscript, iframe, [hidden]").remove();
+    $("img").each((_, el) => { $(el).replaceWith($("<span>").text($(el).attr("alt") || "[Image in Canvas]")); });
+    $("br").replaceWith("\n");
+    $("tr, p, div, ol, ul, h1, h2, h3, h4, h5, h6, blockquote, pre").prepend("\n").append("\n");
+    $("td, th").append("  ");
+    $("ul > li").prepend("\n• ").append("\n");
+    $("ol").each((_, list) => {
+      let number = Number($(list).attr("start") ?? 1);
+      $(list).children("li").each((_, item) => {
+        number = Number($(item).attr("value") ?? number);
+        $(item).prepend(`\n${number++}. `).append("\n");
+      });
+    });
+    return $.root().text().replace(/\u00a0/g, " ").split(/\r?\n/).map(line => line.trim()).filter(Boolean).join("\n");
   }
   async all(path: string): Promise<unknown[]> {
     const items: unknown[] = [],

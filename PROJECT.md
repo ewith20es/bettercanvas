@@ -1,6 +1,6 @@
 # Better Canvas — current project context
 
-Last updated: **November 11, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
+Last updated: **November 29, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
 and [CHANGELOG.md](CHANGELOG.md) for history.
 
 ## Purpose and stack
@@ -22,6 +22,10 @@ optional Canvas offline storage. One Render web service serves frontend and API.
   and Render state before treating this dated snapshot as current.
 
 ## Current work and verification
+
+November 29: assignment details can fetch written Canvas instructions on demand
+through the authenticated server. Typecheck, build, and Canvas/auth tests passed.
+Publishing to the live Render service is pending.
 
 November 11: assignment details open Canvas app links on iOS/Android and offer
 a browser fallback. Build/typecheck passed; physical-device launch unverified.
