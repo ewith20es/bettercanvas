@@ -24,12 +24,13 @@ optional Canvas offline storage. One Render web service serves frontend and API.
 ## Current work and verification
 
 December 2: sample gradebook uses generic classes and fictional teachers/rooms,
-including the preview schedule and combined-mode sample. Build passed. Local only.
+including the preview schedule and combined-mode sample. Build passed.
+Remote main merged with the local updates, retaining both histories.
 
 November 30: Render template explicitly follows upstream main with automatic
 deployment on commits. README covers existing copies and the connected-Git
 requirement. Local configuration only; no live settings changed or push made.
-Local main is ahead 1 and behind 1 of the recorded origin/main.
+The December 2 merge reconciles the previously divergent main histories.
 
 November 29: assignment details can fetch written Canvas instructions on demand
 through the authenticated server. Typecheck, build, and Canvas/auth tests passed.

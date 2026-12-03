@@ -4,6 +4,12 @@ Newest entries first. Record what changed, why, verification, and unfinished wor
 Older entries below were reconstructed from Git history and session records; they
 are not claims of fresh testing. Current context lives in [PROJECT.md](PROJECT.md).
 
+## 2026-12-02 - Reconcile main branch histories
+
+Merged remote main, resolving only shared-note conflicts by retaining the newer
+local notes. Both View instructions commits have identical trees. The resulting
+application files match the already-built generic sample update.
+
 ## 2026-12-02 - Generic sample gradebook
 
 Replaced specialized preview classes with English 9, Spanish 1, Art, Algebra 1,
