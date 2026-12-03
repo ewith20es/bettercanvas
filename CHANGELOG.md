@@ -4,6 +4,22 @@ Newest entries first. Record what changed, why, verification, and unfinished wor
 Older entries below were reconstructed from Git history and session records; they
 are not claims of fresh testing. Current context lives in [PROJECT.md](PROJECT.md).
 
+## 2026-12-02 - Generic sample gradebook
+
+Replaced specialized preview classes with English 9, Spanish 1, Art, Algebra 1,
+Biology, Physical Education, Computer Science and U.S. History. The preview
+countdown and Canvas merge use the same names. Teacher names and rooms are
+fictional generic examples. Updated merge fixtures. Build/typecheck passed.
+237 of 238 tests passed; the unrelated mobile parser test expects MP1 while
+the current date selects MP2. Changes remain local alongside existing work.
+
+## 2026-11-30 - Enable automatic updates in the Render template
+
+Set explicit upstream repo/main and autoDeployTrigger: commit. Documented
+existing-copy migration, owner opt-out, and connected-Git restrictions.
+Checked settings against official Render docs and checked diff whitespace.
+No application code changed; no build required. Not pushed or applied live.
+
 ## 2026-11-29 - Read assignment instructions in Better Canvas
 
 Added a View instructions button and an authenticated, read-only endpoint for

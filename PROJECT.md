@@ -1,6 +1,6 @@
 # Better Canvas — current project context
 
-Last updated: **November 29, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
+Last updated: **December 2, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
 and [CHANGELOG.md](CHANGELOG.md) for history.
 
 ## Purpose and stack
@@ -22,6 +22,14 @@ optional Canvas offline storage. One Render web service serves frontend and API.
   and Render state before treating this dated snapshot as current.
 
 ## Current work and verification
+
+December 2: sample gradebook uses generic classes and fictional teachers/rooms,
+including the preview schedule and combined-mode sample. Build passed. Local only.
+
+November 30: Render template explicitly follows upstream main with automatic
+deployment on commits. README covers existing copies and the connected-Git
+requirement. Local configuration only; no live settings changed or push made.
+Local main is ahead 1 and behind 1 of the recorded origin/main.
 
 November 29: assignment details can fetch written Canvas instructions on demand
 through the authenticated server. Typecheck, build, and Canvas/auth tests passed.

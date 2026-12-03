@@ -47,9 +47,9 @@ it("matches MCPS sections and normalized titles, and applies category deltas onl
   const { book, canvas, original, merge } = fixture();
   const before = structuredClone(book);
   Object.assign(canvas.courses[0], {
-    name: "Hon English 9A-Olivero-S1-2027",
+    name: "English 9-Smith-S1-2027",
     code: "",
-    sections: ["Hon English 9A-P01-Olivero"],
+    sections: ["English 9-P01-Smith"],
   });
   const mark = merge();
   expect(mark.assignments).toHaveLength(original.assignments.length + 1);
@@ -139,7 +139,7 @@ it("only adds assignments from the selected interim quarter even with broad repo
 
 it("does not import another class, ambiguous section or live data into a preview", () => {
   const { canvas, original, merge } = fixture();
-  canvas.courses[0].sections = ["Hon English 9A-P02"];
+  canvas.courses[0].sections = ["English 9-P02"];
   expect(merge()).toEqual(original);
   delete canvas.courses[0].sections;
   canvas.courses.push({ ...canvas.courses[0], id: "parallel-section" });

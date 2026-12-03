@@ -8,7 +8,7 @@ import {
 
 // Fixed to the same fictional quarter as the gradebook preview.
 export function demoGradebookCanvas(): Snapshot {
-  const course = { id: "sample-english", name: "Hon English 9A", code: "", url: "" };
+  const course = { id: "sample-english", name: "English 9", code: "", url: "" };
   const assignment = (id: string, name: string, due: string, score: number, points: number): Assignment => ({
     id, courseId: course.id, name, url: "", dueAt: due, unlockAt: null, lockAt: null,
     points, types: [], locked: false, group: "Practice / Preparation",
@@ -25,14 +25,14 @@ export function demoGradebookCanvas(): Snapshot {
 // session; real connections use StudentVUE's own schedule instead.
 export function demoSchedule(nowMinutes: number): TodaySchedule {
   const rows: [number, string, string][] = [
-    [1, "Hon English 9A", "P14"],
-    [2, "Hon Spanish 3A", "163"],
-    [3, "Photography 1A", "004"],
-    [4, "Mag Functions A", "309"],
-    [6, "Adv Sci1 Physics DP", "215"],
-    [7, "Research Exp ProbSolv 1A", "211"],
-    [8, "Fnd Computer Sci A", "328"],
-    [9, "AP US History A", "242"],
+    [1, "English 9", "101"],
+    [2, "Spanish 1", "102"],
+    [3, "Art", "103"],
+    [4, "Algebra 1", "104"],
+    [6, "Biology", "105"],
+    [7, "Physical Education", "106"],
+    [8, "Computer Science", "107"],
+    [9, "U.S. History", "108"],
   ];
   // Put the current moment partway through the fourth block.
   const first = nowMinutes - 3 * 50 - 20;
@@ -55,14 +55,14 @@ export function demoGradebook(periodIndex = 0): Gradebook {
     { index: 1, name: "Quarter 2", start: "2026-11-02", end: "2027-01-22" },
   ];
   const rows: [number, string, string, string, number, string][] = [
-    [1, "Hon English 9A", "Angel Olivero", "P14", 94.5, "A"],
-    [2, "Hon Spanish 3A", "Michela Corcorran", "163", 88, "B"],
-    [3, "Photography 1A", "Kelly Crowder", "004", 97, "A"],
-    [4, "Mag Functions A", "William Rose", "309", 76.47, "C"],
-    [6, "Adv Sci1 Physics DP", "Evan Porch", "215", 92, "A"],
-    [7, "Research Exp ProbSolv 1A", "Daniel Pedersen", "211", 96, "A"],
-    [8, "Fnd Computer Sci A", "Steffany Koval", "328", 98, "A"],
-    [9, "AP US History A", "Jennifer Rathmell", "242", 86.5, "B"],
+    [1, "English 9", "Alex Smith", "101", 94.5, "A"],
+    [2, "Spanish 1", "Jordan Garcia", "102", 88, "B"],
+    [3, "Art", "Taylor Lee", "103", 97, "A"],
+    [4, "Algebra 1", "Morgan Brown", "104", 76.47, "C"],
+    [6, "Biology", "Casey Wilson", "105", 92, "A"],
+    [7, "Physical Education", "Jamie Davis", "106", 96, "A"],
+    [8, "Computer Science", "Riley Chen", "107", 98, "A"],
+    [9, "U.S. History", "Sam Johnson", "108", 86.5, "B"],
   ];
   const courses: GradeCourse[] =
     periodIndex === 1
