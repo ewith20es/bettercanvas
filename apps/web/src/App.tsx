@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -16,6 +17,7 @@ import {
   Home as HomeIcon,
   LayoutList,
   LifeBuoy,
+  Plus,
   RefreshCw,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -23,6 +25,7 @@ import {
 } from "lucide-react";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { Gradebook } from "./Gradebook";
+import { withTasks, type Task } from "./tasks";
 import { TokenExpiryReminder } from "./TokenExpiry";
 import { SUPPORT_DISCORD_URL } from "./support";
 import type { Assignment, Snapshot } from "../../../packages/domain/src";
@@ -48,6 +51,7 @@ import {
   fmtFull,
   Home,
   Settings,
+  TaskEditor,
   type ViewProps,
 } from "./views";
 
@@ -84,6 +88,11 @@ export default function App() {
     updateServiceWorker,
   } = useRegisterSW();
   const location = useLocation();
+  const [editor, setEditor] = useState<{ account: string; task?: Task } | null>(null);
+  const workspace = useMemo(
+    () => data && withTasks(data, prefs.tasks, prefs.zone),
+    [data, prefs.tasks, prefs.zone],
+  );
   const acceptData = useCallback(async (next: Snapshot) => {
     const p = readPrefs(accountKey(next));
     if (dataRef.current && accountKey(dataRef.current) !== accountKey(next))
@@ -117,6 +126,7 @@ export default function App() {
         await clearCache();
         setData(null);
         setSelected(null);
+        setEditor(null);
         setPhase("login");
       } else {
         setError(
@@ -259,7 +269,7 @@ export default function App() {
     }
   };
   if (phase === "login") return <Login onSuccess={start} />;
-  if (!data)
+  if (!data || !workspace)
     return (
       <div className="center-screen">
         <img src="/favicon.svg" alt="Better Canvas" width="52" />
@@ -298,11 +308,14 @@ export default function App() {
       hidden: [...prefs.hiddenAssignments],
     };
   const props: ViewProps = {
-    data,
+    data: workspace,
     prefs,
     updatePrefs,
     now,
-    open: setSelected,
+    open: (a) => {
+      if (!a.personal) return setSelected(a);
+      setEditor({ account: accountKey(data), task: prefs.tasks.find(t => t.id === a.id) });
+    },
     hiddenAtEntry: assignmentVisibility.current.hidden,
   };
   return (
@@ -421,17 +434,24 @@ export default function App() {
               </p>
             </div>
             {title !== "Gradebook" && (
-              <button
-                className="button refresh-button"
-                aria-label={
-                  busy ? "Refreshing assignments" : "Refresh assignments"
-                }
-                disabled={busy || offline}
-                onClick={() => void refresh()}
-              >
-                <RefreshCw size={16} className={busy ? "spin" : ""} />
-                <span>{busy ? "Refreshing" : "Refresh"}</span>
-              </button>
+              <div className="heading-actions">
+                {["Home", "Assignments", "Calendar"].includes(title) && (
+                  <button className="button primary" onClick={() => setEditor({ account: accountKey(data) })}>
+                    <Plus size={17} /> Add task
+                  </button>
+                )}
+                <button
+                  className="button refresh-button"
+                  aria-label={
+                    busy ? "Refreshing assignments" : "Refresh assignments"
+                  }
+                  disabled={busy || offline}
+                  onClick={() => void refresh()}
+                >
+                  <RefreshCw size={16} className={busy ? "spin" : ""} />
+                  <span>{busy ? "Refreshing" : "Refresh"}</span>
+                </button>
+              </div>
             )}
           </div>
           {data.demo && title !== "Gradebook" && (
@@ -528,6 +548,9 @@ export default function App() {
           )}
         </div>
       </main>
+      {editor && editor.account === accountKey(data) && (
+        <TaskEditor {...props} task={editor.task} close={() => setEditor(null)} />
+      )}
       {selected && (
         <Detail
           a={

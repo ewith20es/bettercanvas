@@ -1,6 +1,6 @@
 # Better Canvas — current project context
 
-Last updated: **December 2, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
+Last updated: **December 14, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
 and [CHANGELOG.md](CHANGELOG.md) for history.
 
 ## Purpose and stack
@@ -22,6 +22,11 @@ optional Canvas offline storage. One Render web service serves frontend and API.
   and Render state before treating this dated snapshot as current.
 
 ## Current work and verification
+
+December 14: Personal tasks live in account-specific browser preferences.
+The assignment views use a copy with tasks added by apps/web/src/tasks.ts.
+Gradebook and offline Canvas cache still receive the original snapshot.
+Local only. See changelog for verification.
 
 December 2: sample gradebook uses generic classes and fictional teachers/rooms,
 including the preview schedule and combined-mode sample. Build passed.

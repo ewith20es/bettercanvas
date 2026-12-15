@@ -1343,6 +1343,40 @@ input:not([type="checkbox"]):not([type="color"]) {
   min-width: 0;
   border-bottom: 0;
 }
+.heading-actions, .task-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.task-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.task-actions .text-button { margin-right: auto; }
+.task-form label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.task-form input, .task-form select {
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.task-form .field-help { margin: 0 0 20px; }
+@media (max-width: 560px) {
+  .page-heading:has(.heading-actions .primary) { flex-direction: column; }
+}
+.assignment-edit-button,
 .assignment-hide-button {
   align-self: center;
   flex-shrink: 0;
@@ -1374,6 +1408,7 @@ input:not([type="checkbox"]):not([type="color"]) {
   background: var(--line);
 }
 @media (max-width: 700px) {
+  .assignment-edit-button,
   .assignment-hide-button {
     margin-right: 5px;
     width: 34px;

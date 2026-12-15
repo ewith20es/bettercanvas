@@ -11,6 +11,7 @@ export type Submission = {
   redo: boolean | null;
 };
 export type Assignment = {
+  personal?: boolean;
   id: string;
   courseId: string;
   name: string;
@@ -122,6 +123,15 @@ export function statusOf(a: Assignment, now = new Date(), submittedInPerson = fa
       ? "Awaiting grade"
       : "";
   const needsWork = !excused && (!!s?.redo || missing || unsubmitted || check);
+  if (a.personal) {
+    return {
+      label: submitted ? "Done" : overdue ? "Overdue" : "To do",
+      tone: submitted ? "green" : overdue ? "red" : "amber",
+      submitted, overdue, needsWork: !submitted, graded: false,
+      missing: false, late: false, check: false, excused: false,
+      grading: "", reason: null,
+    };
+  }
   const reason = excused
     ? null
     : s?.redo

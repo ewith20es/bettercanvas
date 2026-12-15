@@ -22,6 +22,7 @@ import {
   LifeBuoy,
   LockKeyhole,
   LogOut,
+  Pencil,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -42,6 +43,7 @@ import {
   type Status,
 } from "../../../packages/domain/src";
 import { api, type Preferences } from "./data";
+import type { Task } from "./tasks";
 import { SUPPORT_DISCORD_URL } from "./support";
 import { TokenExpirySettings } from "./TokenExpiry";
 import {
@@ -60,6 +62,9 @@ export type ViewProps = {
   hiddenAtEntry?: string[];
 };
 const nameOf = (c: Course, p: Preferences) => p.nicknames[c.id] || c.name;
+const personalCourse: Course = { id: "", name: "Personal", code: "", url: "" };
+const courseOf = (data: Snapshot, a: Assignment) =>
+  data.courses.find(c => c.id === a.courseId) ?? personalCourse;
 const colorOf = (c: Course, data: Snapshot, p: Preferences) =>
   p.colors[c.id] ||
   courseColors[
@@ -136,9 +141,9 @@ function Row({
   updatePrefs,
 }: ViewProps & { a: Assignment }) {
   const hidden = prefs.hiddenAssignments.includes(assignmentKey(a));
-  const c = data.courses.find((c) => c.id === a.courseId)!;
+  const c = courseOf(data, a);
   const s = statusOf(a, now, inPerson(a, prefs)),
-    sync = data.sync.find((v) => v.courseId === a.courseId);
+    sync = !a.personal ? data.sync.find((v) => v.courseId === a.courseId) : undefined;
   return (
     <div
       className={`assignment-with-hide${hidden ? " assignment-hidden" : ""}`}
@@ -198,23 +203,106 @@ function Row({
         </div>
         <ChevronRight size={17} />
       </button>
-      <InPersonButton a={a} prefs={prefs} updatePrefs={updatePrefs} />
-      <button
-        className="assignment-hide-button icon-button"
-        aria-label={`${hidden ? "Unhide" : "Hide"} ${a.name}`}
-        aria-pressed={hidden}
-        title={hidden ? "Unhide assignment" : "Hide assignment"}
-        onClick={() =>
-          updatePrefs({
-            hiddenAssignments: hidden
-              ? prefs.hiddenAssignments.filter((id) => id !== assignmentKey(a))
-              : [...prefs.hiddenAssignments, assignmentKey(a)],
-          })
-        }
-      >
-        {hidden ? <EyeOff size={19} /> : <Eye size={19} />}
-      </button>
+      {a.personal ? (
+        <>
+          <button className="assignment-check-button icon-button" aria-pressed={s.submitted}
+            aria-label={`${s.submitted ? "Reopen" : "Complete"} ${a.name}`}
+            title={s.submitted ? "Reopen task" : "Mark complete"}
+            onClick={() => updatePrefs({ tasks: prefs.tasks.map(t =>
+              t.id === a.id ? { ...t, done: !t.done } : t) })}>
+            <Check size={19} />
+          </button>
+          <button className="assignment-edit-button icon-button" title="Edit task"
+            aria-label={`Edit ${a.name}`} onClick={() => open(a)}>
+            <Pencil size={17} />
+          </button>
+        </>
+      ) : (
+        <>
+          <InPersonButton a={a} prefs={prefs} updatePrefs={updatePrefs} />
+          <button
+            className="assignment-hide-button icon-button"
+            aria-label={`${hidden ? "Unhide" : "Hide"} ${a.name}`}
+            aria-pressed={hidden}
+            title={hidden ? "Unhide assignment" : "Hide assignment"}
+            onClick={() =>
+              updatePrefs({
+                hiddenAssignments: hidden
+                  ? prefs.hiddenAssignments.filter((id) => id !== assignmentKey(a))
+                  : [...prefs.hiddenAssignments, assignmentKey(a)],
+              })
+            }
+          >
+            {hidden ? <EyeOff size={19} /> : <Eye size={19} />}
+          </button>
+        </>
+      )}
     </div>
+  );
+}
+export function TaskEditor({ task, data, prefs, updatePrefs, close }: ViewProps & {
+  task?: Task;
+  close: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [name, setName] = useState(task?.name ?? "");
+  const [date, setDate] = useState(task?.date ?? "");
+  const courses = sortCourses(data.courses, prefs.coursePeriods)
+    .filter(c => !prefs.hidden.includes(c.id));
+  const [courseId, setCourseId] = useState(
+    courses.find(c => c.id === task?.courseId)?.id ?? "",
+  );
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  const save = (tasks: Task[]) => {
+    updatePrefs({ tasks });
+    close();
+  };
+  return (
+    <dialog ref={dialog} className="detail-dialog" aria-labelledby="task-title" onCancel={close}>
+      <form className="detail-inner task-form" onSubmit={event => {
+        event.preventDefault();
+        if (!name.trim()) return;
+        const fields = { name: name.trim(), courseId, date };
+        save(task
+          ? prefs.tasks.map(t => t.id === task.id ? { ...t, ...fields } : t)
+          : [...prefs.tasks, { ...fields, id: "task-" + crypto.randomUUID(), done: false }]);
+      }}>
+        <div className="detail-top">
+          <h2 id="task-title">{task ? "Edit task" : "Add task"}</h2>
+          <button type="button" className="icon-button" aria-label="Close" onClick={close}>
+            <X size={21} />
+          </button>
+        </div>
+        <label>Task name
+          <input autoFocus required maxLength={250} value={name}
+            placeholder="What do you need to do?" onChange={e => setName(e.target.value)} />
+        </label>
+        <label>Course (optional)
+          <select value={courseId} onChange={e => setCourseId(e.target.value)}>
+            <option value="">No course</option>
+            {courses.map(c => <option key={c.id} value={c.id}>{nameOf(c, prefs)}</option>)}
+          </select>
+        </label>
+        <label>Due date (optional)
+          <input type="date" min="1000-01-01" max="9999-12-31" value={date}
+            onChange={e => setDate(e.target.value)} />
+        </label>
+        <p className="field-help">Saved in this browser only until you sign out or clear data. Tasks never affect grades.</p>
+        <div className="task-actions">
+          {task && <button type="button" className="text-button red-text" onClick={() => {
+            if (window.confirm(`Delete “${task.name}”?`)) save(prefs.tasks.filter(t => t.id !== task.id));
+          }}>Delete task</button>}
+          <button type="button" className="button" onClick={close}>Cancel</button>
+          <button type="submit" className="button primary" disabled={!name.trim()}>
+            {task ? "Save changes" : "Add task"}
+          </button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 function Section({
@@ -471,11 +559,11 @@ export function Assignments(props: ViewProps) {
   if (sort === "course")
     filtered.sort((a, b) =>
       nameOf(
-        data.courses.find((c) => c.id === a.courseId)!,
+        courseOf(data, a),
         prefs,
       ).localeCompare(
         nameOf(
-          data.courses.find((c) => c.id === b.courseId)!,
+          courseOf(data, b),
           prefs,
         ),
       ),
@@ -756,7 +844,7 @@ export function Calendar(props: ViewProps) {
                       <span
                         style={{
                           background: colorOf(
-                            data.courses.find((c) => c.id === a.courseId)!,
+                            courseOf(data, a),
                             data,
                             prefs,
                           ),
@@ -1199,7 +1287,7 @@ export function Settings(
             <div>
               <strong>Clear saved data</strong>
               <p>
-                Remove cached assignments and local preferences. This does not
+                Remove personal tasks, cached assignments and local preferences. This does not
                 revoke your Canvas token.
               </p>
             </div>
@@ -1210,7 +1298,7 @@ export function Settings(
           {confirm && (
             <div className="confirm-row">
               <span>
-                Clear saved assignments and preferences from this browser?
+                Clear personal tasks, saved assignments and preferences from this browser?
               </span>
               <button className="button" onClick={() => setConfirm(false)}>
                 Cancel
@@ -1230,9 +1318,11 @@ export function Settings(
             <div className="setting-row">
               <div>
                 <strong>Sign out</strong>
-                <p>Ends this app session and clears saved assignment data.</p>
+                <p>Ends this session and clears personal tasks and saved assignment data.</p>
               </div>
-              <button className="button" onClick={() => void logout()}>
+              <button className="button" onClick={() => {
+                if (!prefs.tasks.length || window.confirm("Sign out and delete your personal tasks from this browser?")) void logout();
+              }}>
                 <LogOut size={16} /> Sign out
               </button>
             </div>

@@ -4,6 +4,16 @@ Newest entries first. Record what changed, why, verification, and unfinished wor
 Older entries below were reconstructed from Git history and session records; they
 are not claims of fresh testing. Current context lives in [PROJECT.md](PROJECT.md).
 
+## 2026-12-14 - Personal to-do tasks
+
+Home, Assignments and Calendar can create tasks with optional course and date.
+Tasks use assignment rows with completion and editing controls, including
+confirmed deletion. They stay out of gradebook data. Sign-out and clearing
+browser data remove tasks. Typecheck, build and both new task tests passed.
+239 of 240 tests passed. The existing StudentVUE mobile metadata test expects
+MP1 while the current date selects MP2. Browser interaction and live accounts
+were not tested. No deployment.
+
 ## 2026-12-02 - Reconcile main branch histories
 
 Merged remote main, resolving only shared-note conflicts by retaining the newer

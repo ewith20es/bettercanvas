@@ -1,7 +1,9 @@
 import Dexie, { type Table } from "dexie";
 import type { Snapshot } from "../../../packages/domain/src";
 import { DEFAULT_TOKEN_EXPIRY } from "./token-expiry";
+import type { Task } from "./tasks";
 export type Preferences = {
+  tasks: Task[];
   hidden: string[];
   hiddenAssignments: string[];
   submittedInPerson: string[];
@@ -15,6 +17,7 @@ export type Preferences = {
   canvasTokenExpiry: string;
 };
 export const defaults: Preferences = {
+  tasks: [],
   hidden: [],
   hiddenAssignments: [],
   submittedInPerson: [],
