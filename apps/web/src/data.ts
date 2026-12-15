@@ -1,22 +1,14 @@
 import Dexie, { type Table } from "dexie";
 import type { Snapshot } from "../../../packages/domain/src";
 import { DEFAULT_TOKEN_EXPIRY } from "./token-expiry";
-import type { Task } from "./tasks";
-export type Preferences = {
-  tasks: Task[];
-  hidden: string[];
-  hiddenAssignments: string[];
-  submittedInPerson: string[];
-  nicknames: Record<string, string>;
-  colors: Record<string, string>;
-  zone: string;
-  theme: "light" | "dark" | "system";
-  offline: boolean;
-  courseView: "list" | "gallery";
-  coursePeriods: Record<string, number>;
-  canvasTokenExpiry: string;
-};
-export const defaults: Preferences = {
+import { emptyBellPreference, readBellPreference } from "./bell-schedules";
+import {
+  preferenceSchema,
+  type PreferenceVersion,
+  type SharedPreferences,
+} from "../../../packages/domain/src/preferences";
+export type Preferences = SharedPreferences & { offline: boolean };
+export const sharedDefaults: SharedPreferences = {
   tasks: [],
   hidden: [],
   hiddenAssignments: [],
@@ -25,11 +17,13 @@ export const defaults: Preferences = {
   colors: {},
   zone: "America/New_York",
   theme: "light",
-  offline: false,
   courseView: "gallery",
   coursePeriods: {},
   canvasTokenExpiry: DEFAULT_TOKEN_EXPIRY,
+  gradebookView: "card",
+  bells: emptyBellPreference,
 };
+export const defaults: Preferences = { ...sharedDefaults, offline: false };
 const db = new Dexie("bettercanvas-v1") as Dexie & {
   snapshots: Table<{ key: string; value: Snapshot }>;
 };
@@ -37,18 +31,32 @@ db.version(1).stores({ snapshots: "key" });
 export function accountKey(s: Snapshot) {
   return `${s.account.origin}:${s.account.id}`;
 }
-export function readPrefs(key: string): Preferences {
+export function readLocal(key: string): { prefs: Preferences; base: PreferenceVersion } {
+  const base = { revision: 0, preferences: sharedDefaults };
   try {
+    const raw = JSON.parse(localStorage.getItem(`bc:prefs:${key}`) ?? "{}");
+    // Upgrade pre-sync browsers, including the two legacy gradebook settings.
+    const { offline, synced, ...saved } = raw;
+    const current = preferenceSchema.parse({
+      ...sharedDefaults,
+      bells: readBellPreference(key),
+      gradebookView: localStorage.getItem("bc:gradebookView") === "table" ? "table" : "card",
+      ...saved,
+    });
     return {
-      ...defaults,
-      ...JSON.parse(localStorage.getItem(`bc:prefs:${key}`) ?? "{}"),
+      prefs: { ...current, offline: offline === true },
+      base: Number.isSafeInteger(synced?.revision) && synced.revision > 0
+        ? { revision: synced.revision, preferences: preferenceSchema.parse(synced.preferences ?? current) }
+        : base,
     };
   } catch {
-    return { ...defaults };
+    return { prefs: { ...defaults }, base };
   }
 }
-export function savePrefs(key: string, prefs: Preferences) {
-  localStorage.setItem(`bc:prefs:${key}`, JSON.stringify(prefs));
+export function saveLocal(key: string, prefs: Preferences, base: PreferenceVersion, dirty: boolean) {
+  // One atomic write keeps unsent edits and their merge base together across reloads.
+  const synced = dirty ? base : { revision: base.revision };
+  localStorage.setItem(`bc:prefs:${key}`, JSON.stringify({ ...prefs, synced }));
 }
 export async function saveCache(value: Snapshot) {
   await db.transaction("rw", db.snapshots, async () => {
@@ -79,11 +87,13 @@ export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(`/api/${path}`, {
     method,
     credentials: "same-origin",
     cache: "no-store",
+    signal,
     ...(method !== "GET"
       ? {
           headers: { "Content-Type": "application/json" },
