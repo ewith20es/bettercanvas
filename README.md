@@ -102,6 +102,8 @@ If something goes wrong, ask in the [support Discord](https://discord.gg/e7Cwd6Y
 
 ## Features
 
+- Choose **Add task** on Home, Assignments or Calendar. Optionally select a course and due date. Check off a task to complete it, reopen it in Submitted or All, or use the pencil to edit or delete it. Tasks never affect grades. They stay in this browser until you sign out or clear saved data.
+
 - Home: missing/overdue/redo work first, followed by Today, Tomorrow, Later, and undated work.
 - Assignments: search, course filter, All / Upcoming / Missing / Submitted / Graded / Hidden, plus a Needs work filter. Missing includes both Canvas-marked missing work and overdue unsubmitted assignments, with a red count badge when any remain. Hidden assignments and courses are excluded from the badge.
 - Hide announcement-like assignments with the eye button. They turn gray until you leave the current page or assignment tab. Find and restore them under Hidden, with search, course/status filters, and sorting by due date, name, or course. Hiding is saved per account on this device and does not change Canvas.

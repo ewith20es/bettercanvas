@@ -1343,6 +1343,62 @@ input:not([type="checkbox"]):not([type="color"]) {
   min-width: 0;
   border-bottom: 0;
 }
+.heading-actions, .task-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.task-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.task-actions .text-button { margin-right: auto; }
+.task-form label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.task-form input, .task-form select {
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.task-form .field-help { margin: 0 0 20px; }
+.task-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 0 12px; }
+.task-time-heading { font-size: 13px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+.task-time-heading button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-weight: 600;
+}
+.task-time-heading button::after {
+  content: "";
+  width: 38px;
+  height: 22px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 11px center, white 8px, transparent 9px) var(--muted);
+}
+.task-time-heading button[aria-checked="true"]::after {
+  background: radial-gradient(circle at 27px center, white 8px, transparent 9px) var(--green);
+}
+@media (max-width: 560px) {
+  .page-heading:has(.heading-actions .primary) { flex-direction: column; }
+}
+.assignment-edit-button,
 .assignment-hide-button {
   align-self: center;
   flex-shrink: 0;
@@ -1374,6 +1430,7 @@ input:not([type="checkbox"]):not([type="color"]) {
   background: var(--line);
 }
 @media (max-width: 700px) {
+  .assignment-edit-button,
   .assignment-hide-button {
     margin-right: 5px;
     width: 34px;

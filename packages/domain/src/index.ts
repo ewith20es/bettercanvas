@@ -11,6 +11,8 @@ export type Submission = {
   redo: boolean | null;
 };
 export type Assignment = {
+  personal?: boolean;
+  timeLabel?: string;
   id: string;
   courseId: string;
   name: string;
@@ -122,6 +124,15 @@ export function statusOf(a: Assignment, now = new Date(), submittedInPerson = fa
       ? "Awaiting grade"
       : "";
   const needsWork = !excused && (!!s?.redo || missing || unsubmitted || check);
+  if (a.personal) {
+    return {
+      label: submitted ? "Done" : overdue ? "Overdue" : "To do",
+      tone: submitted ? "green" : overdue ? "red" : "amber",
+      submitted, overdue, needsWork: !submitted, graded: false,
+      missing: false, late: false, check: false, excused: false,
+      grading: "", reason: null,
+    };
+  }
   const reason = excused
     ? null
     : s?.redo
@@ -171,7 +182,7 @@ export function shiftDay(key: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 export function dueText(a: Assignment, zone: string, now = new Date()) {
-  if (!a.dueAt) return "No due date";
+  if (!a.dueAt) return a.timeLabel ? `No due date · ${a.timeLabel}` : "No due date";
   const key = dayKey(a.dueAt, zone),
     today = dayKey(now, zone);
   const date =
@@ -184,6 +195,7 @@ export function dueText(a: Assignment, zone: string, now = new Date()) {
             month: "short",
             day: "numeric",
           }).format(new Date(a.dueAt));
+  if (a.timeLabel) return `${date}, ${a.timeLabel}`;
   return `${date}, ${new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(new Date(a.dueAt))}`;
 }
 export function sortAssignments(list: Assignment[]) {

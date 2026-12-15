@@ -268,13 +268,16 @@ export class CanvasClient {
     }
     return items;
   }
+  async profile() {
+    return profileSchema.parse(
+      await (await this.request("/api/v1/users/self/profile")).json(),
+    );
+  }
   async sync(previous?: Snapshot): Promise<Snapshot> {
     const now = new Date().toISOString();
     let profile: z.infer<typeof profileSchema>, courses: Course[];
     try {
-      profile = profileSchema.parse(
-        await (await this.request("/api/v1/users/self/profile")).json(),
-      );
+      profile = await this.profile();
       courses = (
         await this.all(
           "/api/v1/courses?enrollment_type=student&enrollment_state=active&include%5B%5D=sections&per_page=100",

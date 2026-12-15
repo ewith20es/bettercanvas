@@ -27,6 +27,7 @@
     "fast-xml-parser": "5.11.1",
     "fastify": "5.12.4",
     "lucide-react": "1.45.0",
+    "postgres": "4.3.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-router-dom": "7.18.3",

@@ -24,6 +24,9 @@ services:
         sync: false
       - key: APP_SECRET
         generateValue: true
+      # Private, durable PostgreSQL storage for this copy. Keep APP_SECRET stable.
+      - key: DATABASE_URL
+        sync: false
       # Direct MCPS login, confirmed working October 4. Keep in sync with Render.
       - key: STUDENTVUE_PROXY_PROVIDER
         value: mobile

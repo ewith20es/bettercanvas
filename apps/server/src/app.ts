@@ -12,6 +12,8 @@ import { CanvasClient, CanvasError } from "./canvas";
 import { registerGradebook, type SynergyFactory } from "./gradebook-routes";
 import { rememberKey } from "./remember";
 import { sessionAge, SessionStore } from "./sessions";
+import { registerWorkspace } from "./workspace-routes";
+import type { WorkspaceStore } from "./workspace-store";
 import { StudentVueMobileClient } from "./studentvue-mobile";
 import { SynergyClient, SynergyError, type SynergyRelay, type GradebookClient } from "./synergy";
 
@@ -19,6 +21,7 @@ export type Config = {
   origin: string;
   canvasOrigin: string;
   token?: string;
+  store?: WorkspaceStore;
   password?: string;
   /** Optional extra key material (32+ chars) for sessions and saved sign-ins. */
   secret?: string;
@@ -32,7 +35,7 @@ export async function buildApp(
   synergyFactory?: SynergyFactory,
   webFactory?: (cookie: string) => GradebookClient,
 ) {
-  if (config.token && (!config.password || config.password.length < 8))
+  if ((config.token || config.store) && (!config.password || config.password.length < 8))
     throw new Error(
       "Set APP_PASSWORD to a separate passphrase of at least 8 characters before connecting Canvas.",
     );
@@ -106,7 +109,8 @@ export async function buildApp(
       path: "/",
       maxAge: sessionAge / 1000,
     });
-  const live =
+  let connected = !!config.token;
+  let live =
     client ?? new CanvasClient(config.canvasOrigin, config.token ?? "");
   let snapshot: Snapshot | undefined,
     inflight: Promise<Snapshot> | null = null,
@@ -130,6 +134,15 @@ export async function buildApp(
       return reply.code(401).send({ error: "Sign in to view your workspace." });
     }
   });
+  if (config.store) {
+    await registerWorkspace(app, config.store, config.canvasOrigin, config.token, () => snapshot, (client) => {
+      live = client;
+      connected = true;
+      snapshot = undefined;
+      inflight = null;
+      lastAttempt = 0;
+    });
+  }
   const gradebook = registerGradebook(app, {
     enabled: (config.password?.length ?? 0) >= 8,
     session: (token) => sessions?.verify(token)?.id ?? null,
@@ -151,7 +164,8 @@ export async function buildApp(
     return {
       authenticated: validSession(req.cookies.bc_session),
       requiresLogin: !!passwordHash,
-      demo: !config.token,
+      demo: !connected,
+      cloud: !!session && !!config.store,
     };
   });
   app.post(
@@ -191,13 +205,13 @@ export async function buildApp(
   });
   app.get(
     "/api/snapshot",
-    async () => snapshot ?? (!config.token ? demoSnapshot() : null),
+    async () => snapshot ?? (!connected ? demoSnapshot() : null),
   );
   app.get<{ Params: { courseId: string; assignmentId: string } }>(
     "/api/courses/:courseId/assignments/:assignmentId/instructions",
     { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
     async (req, reply) => {
-      if (!config.token || !live.instructions)
+      if (!connected || !live.instructions)
         return reply.code(404).send({ error: "Live assignment instructions are unavailable." });
       try {
         const { courseId, assignmentId } = req.params;
@@ -211,17 +225,23 @@ export async function buildApp(
   app.post(
     "/api/sync",
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
-    async () => {
-      if (!config.token) return demoSnapshot();
-      if (inflight) return inflight;
-      if (snapshot && Date.now() - lastAttempt < 15000) return snapshot;
-      lastAttempt = Date.now();
-      inflight = live.sync(snapshot);
+    async (_req, reply) => {
+      if (!connected) return demoSnapshot();
+      if (!inflight) {
+        if (snapshot && Date.now() - lastAttempt < 15000) return snapshot;
+        lastAttempt = Date.now();
+        inflight = live.sync(snapshot);
+      }
+      const request = inflight;
+      const source = live;
       try {
-        snapshot = await inflight;
+        const next = await request;
+        if (source !== live)
+          return reply.code(409).send({ error: "Your Canvas key changed. Refresh again." });
+        snapshot = next;
         return snapshot;
       } finally {
-        inflight = null;
+        if (request === inflight) inflight = null;
       }
     },
   );
