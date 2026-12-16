@@ -27,11 +27,11 @@ import {
   Table,
   Trash2,
 } from "lucide-react";
-import { api, ApiError } from "./data";
+import { api, ApiError, type Preferences } from "./data";
 import { BellSchedule } from "./BellSchedule";
 import type { Snapshot } from "../../../packages/domain/src";
 import { combinedGradebook } from "../../../packages/domain/src/combined-gradebook";
-import { readBellPreference, schoolClock, selectedBells, type BellPreference } from "./bell-schedules";
+import { schoolClock, selectedBells, type BellPreference } from "./bell-schedules";
 import {
   activeMeeting,
   coursePercentage,
@@ -131,18 +131,15 @@ const urgency = (seconds: number) =>
 const autoRefreshEvery = 5 * 60 * 1000;
 const renewEarly = 2 * 60 * 1000;
 
-export function Gradebook({ canvas, account, canvasStatus, refreshCanvas }: {
-  canvas: Snapshot; account: string; canvasStatus: string; refreshCanvas: () => Promise<void>;
+export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCanvas }: {
+  canvas: Snapshot; prefs: Preferences; updatePrefs: (patch: Partial<Preferences>) => void;
+  canvasStatus: string; refreshCanvas: () => Promise<void>;
 }) {
   const demoWorkspace = canvas.demo;
   const [useCanvas, setCombined] = useState(false);
-  const [bells, setBells] = useState(() => readBellPreference(account));
-  const [bellSaveError, setBellSaveError] = useState("");
-  const chooseBells = (next: BellPreference) => {
-    setBells(next);
-    try { localStorage.setItem(`bc:bells:${account}`, JSON.stringify(next)); setBellSaveError(""); }
-    catch { setBellSaveError("Bell times work for this visit, but this browser could not save them."); }
-  };
+  const { bells, gradebookView: view } = prefs;
+  const chooseBells = (bells: BellPreference) => updatePrefs({ bells });
+  const chooseView = (gradebookView: "card" | "table") => updatePrefs({ gradebookView });
   const [connection, setConnection] = useState<GradebookConnection | null>(
     null,
   );
@@ -160,23 +157,6 @@ export function Gradebook({ canvas, account, canvasStatus, refreshCanvas }: {
   const [showConnect, setShowConnect] = useState(false),
     [query, setQuery] = useState("");
   const [sort, setSort] = useState("schedule");
-  const [view, setView] = useState<"card" | "table">(() => {
-    try {
-      return localStorage.getItem("bc:gradebookView") === "table"
-        ? "table"
-        : "card";
-    } catch {
-      return "card";
-    }
-  });
-  const chooseView = (next: "card" | "table") => {
-    setView(next);
-    try {
-      localStorage.setItem("bc:gradebookView", next);
-    } catch {
-      /* private mode: the choice just does not persist */
-    }
-  };
   const [params, setParams] = useSearchParams();
   const active = useRef(true);
   const connectHeading = useRef<HTMLHeadingElement>(null);
@@ -728,7 +708,6 @@ export function Gradebook({ canvas, account, canvasStatus, refreshCanvas }: {
             {!sample && canvas.demo && <p className="gb-bell-note">Connect Canvas to use unofficial grades.</p>}
           </div>
           {!sample && (automatic ? <details className="gb-bells"><summary>Using today’s StudentVUE bell times · Fallback settings</summary><BellSchedule value={bells} onChange={chooseBells} today={schoolClock(tick).date} /></details> : <BellSchedule value={bells} onChange={chooseBells} today={schoolClock(tick).date} />)}
-          {bellSaveError && <p role="status">{bellSaveError}</p>}
           {sample && (
             <div className="gb-sample">
               <span>Sample grades · These are made-up examples.</span>

@@ -4,15 +4,8 @@ import {
   type Snapshot,
 } from "../../../packages/domain/src";
 
-export type Task = {
-  id: string;
-  name: string;
-  courseId: string;
-  date: string;
-  time?: string;
-  endTime?: string;
-  done: boolean;
-};
+import type { SharedPreferences } from "../../../packages/domain/src/preferences";
+export type Task = SharedPreferences["tasks"][number];
 
 // Resolve local wall time using the workspace zone, even across DST changes.
 function instant(date: string, time: string, zone: string) {
@@ -41,6 +34,7 @@ export function timeError(
   end: string,
   zone: string,
 ) {
+  if (end && !time) return "Choose a start time for this interval.";
   if (end && end <= time)
     return "End time must be later than start time on the same day.";
   if (date && [time, end].some((t) => t && !instant(date, t, zone)))

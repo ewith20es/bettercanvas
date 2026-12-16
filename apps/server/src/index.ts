@@ -21,8 +21,11 @@ if (database && (!secret || secret.length < 32 || !password || password.length <
 async function openStore() {
   try {
     if (database) return await postgresStore(database, secret!);
-    if (!production && password && password.length >= 8)
-      return await sqliteStore(".bettercanvas.sqlite", secret || password);
+    if (!production && password && password.length >= 8) {
+      // Node 22.12 still gates the local adapter behind --experimental-sqlite.
+      if (!process.getBuiltinModule("node:sqlite")) return;
+      return await sqliteStore(".bettercanvas.sqlite", secret && secret.length >= 32 ? secret : password);
+    }
   } catch {
     throw new Error("Unable to open Better Canvas storage. Check database connectivity, permissions and configuration.");
   }

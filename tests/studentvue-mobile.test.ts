@@ -143,7 +143,8 @@ describe("modern StudentVUE gradebook parser", () => {
     });
   });
   it("retains reported percentages, metadata, period dates and raw assignment scores", () => {
-    const result = parseMobileGradebook(book());
+    // This fixture describes MP1. Current-period selection has its own clock-controlled test.
+    const result = parseMobileGradebook(book(), 0);
     expect(result).toMatchObject({
       source: "synergy",
       demo: false,

@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { Gradebook } from "./Gradebook";
+import { PreferenceSync, type CloudStatus } from "./preference-sync";
 import { withTasks, type Task } from "./tasks";
 import { TokenExpiryReminder } from "./TokenExpiry";
 import { SUPPORT_DISCORD_URL } from "./support";
@@ -37,9 +38,8 @@ import {
   clearLocalData,
   defaults,
   readCache,
-  readPrefs,
+  readLocal,
   saveCache,
-  savePrefs,
   type Preferences,
 } from "./data";
 import {
@@ -75,7 +75,10 @@ export default function App() {
   const [requiresLogin, setRequiresLogin] = useState(false),
     [selected, setSelected] = useState<Assignment | null>(null),
     [now, setNow] = useState(new Date());
-  const busyRef = useRef(false),
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus>("local");
+  const cloud = useRef<boolean | null>(null);
+  const sync = useRef<PreferenceSync | null>(null);
+  const canvasRequest = useRef<AbortController | null>(null),
     dataRef = useRef(data),
     sessionEpoch = useRef(0);
   const assignmentVisibility = useRef<{ key: string; hidden: string[] }>({
@@ -93,15 +96,50 @@ export default function App() {
     () => data && withTasks(data, prefs.tasks, prefs.zone),
     [data, prefs.tasks, prefs.zone],
   );
+  const endSession = useCallback(() => {
+    sessionEpoch.current++;
+    canvasRequest.current?.abort();
+    canvasRequest.current = null;
+    setBusy(false);
+    sync.current?.stop();
+    sync.current = null;
+    dataRef.current = null;
+    cloud.current = null;
+    setData(null);
+    setSelected(null);
+    setEditor(null);
+    setPrefs({ ...defaults });
+    setPhase("login");
+    void clearCache().catch(() => {});
+  }, []);
   const acceptData = useCallback(async (next: Snapshot) => {
-    const p = readPrefs(accountKey(next));
-    if (dataRef.current && accountKey(dataRef.current) !== accountKey(next))
-      await clearCache();
+    const key = accountKey(next);
+    const enabled = !!cloud.current && !next.demo && next.account.id !== "unverified";
+    if (sync.current?.account !== key || sync.current.enabled !== enabled) {
+      sync.current?.stop();
+      if (dataRef.current && accountKey(dataRef.current) !== key) {
+        setSelected(null);
+        setEditor(null);
+        void clearCache().catch(() => setError("Unable to clear the previous offline snapshot."));
+      }
+      sync.current = new PreferenceSync(key, enabled, {
+        change: (prefs, status) => {
+          const view = assignmentVisibility.current;
+          view.hidden = view.hidden.filter(id => prefs.hiddenAssignments.includes(id));
+          setPrefs(prefs);
+          setCloudStatus(status);
+        },
+        expired: endSession,
+        storageError: () => setError("This browser could not save a local copy of your changes."),
+      });
+      setPrefs(sync.current.prefs);
+      setCloudStatus(enabled ? "checking" : "local");
+    }
     setData(next);
     dataRef.current = next;
-    setPrefs(p);
     setPhase("ready");
-    if (p.offline)
+    void sync.current.sync();
+    if (sync.current.prefs.offline)
       try {
         await saveCache(next);
       } catch {
@@ -109,25 +147,24 @@ export default function App() {
           "Offline storage is unavailable in this browser. Your live workspace still works.",
         );
       }
-  }, []);
-  const refresh = useCallback(async () => {
-    if (busyRef.current) return;
+  }, [endSession]);
+  const refresh = useCallback(async (keyChanged = false) => {
+    if (canvasRequest.current && !keyChanged) return;
+    canvasRequest.current?.abort();
+    const request = new AbortController();
+    canvasRequest.current = request;
     const epoch = sessionEpoch.current;
-    busyRef.current = true;
     setBusy(true);
     setError("");
     try {
-      const next = await api<Snapshot>("sync", "POST");
-      if (epoch !== sessionEpoch.current) return;
+      const next = await api<Snapshot>("sync", "POST", {}, request.signal);
+      if (epoch !== sessionEpoch.current || request.signal.aborted) return;
       await acceptData(next);
-      setOffline(false);
+      if (!request.signal.aborted) setOffline(false);
     } catch (e) {
+      if (epoch !== sessionEpoch.current || request.signal.aborted) return;
       if (e instanceof ApiError && e.status === 401) {
-        await clearCache();
-        setData(null);
-        setSelected(null);
-        setEditor(null);
-        setPhase("login");
+        endSession();
       } else {
         setError(
           e instanceof Error
@@ -137,31 +174,38 @@ export default function App() {
         if (!dataRef.current) setPhase("error");
       }
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      if (canvasRequest.current === request) {
+        canvasRequest.current = null;
+        setBusy(false);
+      }
     }
-  }, [acceptData]);
+  }, [acceptData, endSession]);
+  useEffect(() => {
+    // Render can restart while this page is open, losing its verified snapshot.
+    if (cloudStatus === "reconnect") void refresh();
+  }, [cloudStatus, refresh]);
   const start = useCallback(async () => {
+    const epoch = sessionEpoch.current;
     setError("");
     try {
       const boot = await api<{
         authenticated: boolean;
         requiresLogin: boolean;
+        cloud: boolean;
       }>("bootstrap");
+      if (sessionEpoch.current !== epoch) return;
       setRequiresLogin(boot.requiresLogin);
-      if (!boot.authenticated) {
-        await clearCache();
-        setData(null);
-        setPhase("login");
-        return;
-      }
+      if (!boot.authenticated) return endSession();
+      cloud.current = boot.cloud;
       const snapshot = await api<Snapshot | null>("snapshot");
+      if (sessionEpoch.current !== epoch) return;
       if (snapshot) await acceptData(snapshot);
       await refresh();
     } catch {
       try {
         const cached = await readCache();
-        if (cached && readPrefs(accountKey(cached)).offline) {
+        if (sessionEpoch.current !== epoch) return;
+        if (cached && readLocal(accountKey(cached)).prefs.offline) {
           await acceptData(cached);
           setOffline(true);
           setError("Connection unavailable. Showing saved assignments.");
@@ -175,15 +219,29 @@ export default function App() {
       );
       setPhase("error");
     }
-  }, [acceptData, refresh]);
+  }, [acceptData, endSession, refresh]);
   useEffect(() => {
     void start();
+    return () => {
+      sessionEpoch.current++;
+      canvasRequest.current?.abort();
+      canvasRequest.current = null;
+      sync.current?.stop();
+      sync.current = null;
+    };
   }, [start]);
   useEffect(() => {
     const update = () => setNow(new Date());
-    const timer = setInterval(update, 30000);
+    const poll = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine || !dataRef.current) return;
+      if (cloud.current === null) void start();
+      else void sync.current?.sync();
+    };
+    const timer = setInterval(() => { update(); poll(); }, 30000);
     const syncIfStale = () => {
       update();
+      if (document.visibilityState === "hidden" && sync.current?.dirty) void sync.current.sync();
+      else poll();
       if (
         document.visibilityState === "visible" &&
         dataRef.current &&
@@ -194,7 +252,11 @@ export default function App() {
     };
     const online = () => {
         setOffline(false);
-        if (dataRef.current) void refresh();
+        if (cloud.current === null) void start();
+        else if (dataRef.current) {
+          void sync.current?.sync();
+          void refresh();
+        }
       },
       off = () => setOffline(true);
     const interval = setInterval(syncIfStale, 300000);
@@ -210,7 +272,7 @@ export default function App() {
       window.removeEventListener("focus", syncIfStale);
       document.removeEventListener("visibilitychange", syncIfStale);
     };
-  }, [refresh]);
+  }, [refresh, start]);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
@@ -227,13 +289,14 @@ export default function App() {
   }, [prefs.theme]);
   const updatePrefs = (patch: Partial<Preferences>) => {
     if (!data) return;
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    try {
-      savePrefs(accountKey(data), next);
-    } catch {
-      setError("This browser could not save your preferences.");
+    if (patch.hiddenAssignments) {
+      // Only locally hidden rows stay gray until navigation. A device pulling
+      // the cloud version should immediately see the updated list.
+      const deferred = assignmentVisibility.current;
+      deferred.hidden = patch.hiddenAssignments.filter(id =>
+        !prefs.hiddenAssignments.includes(id) || deferred.hidden.includes(id));
     }
+    sync.current?.update(patch);
     if (patch.offline === false)
       void clearCache().catch(() =>
         setError("Could not clear offline data. Try clearing browser storage."),
@@ -243,29 +306,35 @@ export default function App() {
         setError("Offline storage is unavailable in this browser."),
       );
   };
+  const canClear = async () => {
+    const current = sync.current;
+    if (!current) return false;
+    if (current.enabled && current.dirty) await current.sync();
+    if (current !== sync.current) return false;
+    return !(current.enabled ? current.dirty : current.prefs.tasks.length) ||
+      window.confirm("Some changes are only on this device. Clear them anyway?");
+  };
   const logout = async () => {
-    sessionEpoch.current++;
+    if (!await canClear()) return;
     try {
       await api("logout", "POST");
+      endSession();
       await clearLocalData();
-      setData(null);
-      dataRef.current = null;
-      setSelected(null);
-      setPrefs({ ...defaults });
-      setPhase("login");
     } catch {
       setError("Sign out needs a connection. Reconnect and try again.");
     }
   };
   const clearData = async () => {
+    if (!data || !await canClear()) return;
     try {
+      sync.current?.stop();
+      sync.current = null;
       await clearLocalData();
-      setPrefs({ ...defaults });
-      setError("Saved assignments and preferences cleared from this device.");
+      setError("Device data cleared. Synced settings and tasks stay on your website.");
     } catch {
-      setError(
-        "Could not clear saved data. Try your browser’s site storage settings.",
-      );
+      setError("Could not clear saved data. Try your browser’s site storage settings.");
+    } finally {
+      if (dataRef.current === data) await acceptData(data);
     }
   };
   if (phase === "login") return <Login onSuccess={start} />;
@@ -305,7 +374,7 @@ export default function App() {
   if (assignmentVisibility.current.key !== visibilityKey)
     assignmentVisibility.current = {
       key: visibilityKey,
-      hidden: [...prefs.hiddenAssignments],
+      hidden: [],
     };
   const props: ViewProps = {
     data: workspace,
@@ -316,7 +385,7 @@ export default function App() {
       if (!a.personal) return setSelected(a);
       setEditor({ account: accountKey(data), task: prefs.tasks.find(t => t.id === a.id) });
     },
-    hiddenAtEntry: assignmentVisibility.current.hidden,
+    hiddenAtEntry: prefs.hiddenAssignments.filter(id => !assignmentVisibility.current.hidden.includes(id)),
   };
   return (
     <div className={`shell${title === "Gradebook" ? " gradebook-shell" : ""}`}>
@@ -480,6 +549,16 @@ export default function App() {
                 </div>
               </div>
             )}
+          {!offline && (cloudStatus === "failed" || cloudStatus === "invalid") && (
+            <div role="status" className="notice">
+              <AlertCircle size={18} />
+              <div>{cloudStatus === "failed"
+                ? "Couldn’t sync your workspace. We’ll retry automatically."
+                : "Your website couldn’t accept these changes. Keep this device’s data and check your workspace size and database settings."}{" "}
+                <button className="text-button" onClick={() => void sync.current?.sync(true)}>Retry</button>
+              </div>
+            </div>
+          )}
           {needRefresh && (
             <div className="notice">
               An app update is ready.{" "}
@@ -503,7 +582,7 @@ export default function App() {
             <Route path="/courses" element={<Courses {...props} />} />
             <Route
               path="/gradebook"
-              element={<Gradebook key={accountKey(data)} account={accountKey(data)} canvas={data}
+              element={<Gradebook key={accountKey(data)} prefs={prefs} updatePrefs={updatePrefs} canvas={data}
                 canvasStatus={offline || error || data.error || data.sync.some(s => !!s.error || !s.successAt ||
                   now.getTime() - Date.parse(s.successAt) > 900000) ? "Canvas data may be incomplete or out of date." : ""}
                 refreshCanvas={refresh} />}
@@ -515,6 +594,11 @@ export default function App() {
                   {...props}
                   logout={requiresLogin ? logout : undefined}
                   clearData={clearData}
+                  cloudStatus={cloudStatus}
+                  cloudEnabled={!!cloud.current}
+                  offline={offline}
+                  syncNow={() => void sync.current?.sync(true)}
+                  refresh={() => refresh(true)}
                 />
               }
             />
@@ -549,7 +633,8 @@ export default function App() {
         </div>
       </main>
       {editor && editor.account === accountKey(data) && (
-        <TaskEditor {...props} task={editor.task} close={() => setEditor(null)} />
+        <TaskEditor {...props} task={editor.task} close={() => setEditor(null)}
+          localOnly={cloudStatus === "local" && !offline} />
       )}
       {selected && (
         <Detail

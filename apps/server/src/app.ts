@@ -135,7 +135,7 @@ export async function buildApp(
     }
   });
   if (config.store) {
-    await registerWorkspace(app, config.store, config.canvasOrigin, config.token, () => snapshot, (client) => {
+    await registerWorkspace(app, config.store, config.canvasOrigin, config.token, () => snapshot, validSession, (client) => {
       live = client;
       connected = true;
       snapshot = undefined;

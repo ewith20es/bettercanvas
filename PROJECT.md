@@ -1,14 +1,15 @@
 # Better Canvas — current project context
 
-Last updated: **December 14, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
+Last updated: **December 15, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
 and [CHANGELOG.md](CHANGELOG.md) for history.
 
 ## Purpose and stack
 
 Personal MCPS app answering “what should I work on next?” across all classes.
 Canvas assignments/submission status and StudentVUE grades are separate data sources.
-React + strict TypeScript + Vite + PWA frontend; Fastify Node backend; Dexie for
-optional Canvas offline storage. One Render web service serves frontend and API.
+React, strict TypeScript and Vite power a PWA served with its Fastify API on Render.
+PostgreSQL stores the encrypted personal workspace. Dexie provides optional
+device-specific Canvas offline storage.
 
 ## Where work lives
 
@@ -23,11 +24,19 @@ optional Canvas offline storage. One Render web service serves frontend and API.
 
 ## Current work and verification
 
-December 14: Personal tasks support optional times and same-day intervals.
-They live in account-specific browser preferences.
-The assignment views use a copy with tasks added by apps/web/src/tasks.ts.
-Gradebook and offline Canvas cache still receive the original snapshot.
-Local only. See changelog for verification.
+**December 15** — Personal copies now support encrypted, account-scoped sync.
+Hidden and completed work, timed tasks, course settings, layouts, bell schedules
+and reminder dates follow the user across devices. The website verifies and
+encrypts replacement Canvas keys separately. Production needs `DATABASE_URL`
+and a stable `APP_SECRET`. See [existing copy setup](README.md#turn-on-sync-for-an-existing-copy).
+Without a database, hosted preferences remain local. The in-app offline choice,
+Canvas downloads and StudentVUE sign-ins stay device-specific. Gradebook and
+offline snapshots still receive the original Canvas data without personal tasks.
+
+The production build, typecheck, 261 tests and two-session synthetic checks
+passed locally. A read-only Render check found the web service and no
+Render-managed Postgres instance in the selected workspace. External storage
+and live account behavior are unverified. No push or deployment was made.
 
 December 2: sample gradebook uses generic classes and fictional teachers/rooms,
 including the preview schedule and combined-mode sample. Build passed.
@@ -203,8 +212,11 @@ temporary synthetic preview was stopped. Normal development uses ports 5173/3001
 | --- | --- |
 | `apps/web/src/App.tsx`, `views.tsx` | App navigation and assignment/course views |
 | `apps/web/src/Gradebook.tsx`, `gradebook.css` | Gradebook UI, theme, connection forms, what-if tools |
-| `apps/web/src/data.ts` | Frontend data handling |
+| `apps/web/src/data.ts`, `preference-sync.ts`, `SyncSettings.tsx` | Local migration, pending edits, sync and key forms |
+| `apps/web/src/tasks.ts` | Personal task rows, interval validation and workspace-timezone deadlines |
 | `apps/server/src/app.ts`, `index.ts` | Fastify setup, app auth, routes, server entry |
+| `apps/server/src/workspace-routes.ts`, `workspace-store.ts` | Authenticated sync and encrypted PostgreSQL or development SQLite storage |
+| `packages/domain/src/preferences.ts` | Shared validation for allowed workspace fields |
 | `apps/server/src/canvas.ts` | Canvas API client |
 | `apps/server/src/gradebook-routes.ts` | StudentVUE connection lifecycle and grade routes |
 | `apps/server/src/studentvue-mobile.ts` | Direct MCPS student token login and mobile JSON gradebook parser |
@@ -248,8 +260,9 @@ Render: Node Web Service, Virginia, Free; build `npm ci --include=dev && npm run
 start `npm start`, health `/api/health`. The last verified deployed branch is the
 Claude branch above; README's generic `main` example is not the live branch record.
 
-Configuration names (never put values here): `APP_PASSWORD` (minimum 8 characters),
-`APP_SECRET`, `CANVAS_ACCESS_TOKEN`, `CANVAS_BASE_URL`, `NODE_ENV`, `NODE_VERSION`,
+Keep configuration values out of these notes. The hosting settings include
+`APP_PASSWORD` (minimum 8 characters), `APP_SECRET` (32+ characters for sync),
+`DATABASE_URL`, `CANVAS_ACCESS_TOKEN`, `CANVAS_BASE_URL`, `NODE_ENV`, `NODE_VERSION`,
 optional `APP_ORIGIN`, `STUDENTVUE_PROXY_PROVIDER`, `STUDENTVUE_RELAY_URL` and
 `STUDENTVUE_RELAY_TOKEN`. The last two are used only in private-provider mode.
 Canvas origin is `https://mcpsmd.instructure.com`. See README and `.env.example` for

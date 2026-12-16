@@ -30,13 +30,16 @@ MCPS token permission and actual account responses still need to be verified usi
 
 The sidebar and Settings → Canvas connection show days until the date you enter.
 The initial date is December 10, 2026 at 12 AM Eastern (the start of December 10).
-Use **Key expiration date → Save date** after replacing a key. The reminder is
-saved per account in the current browser; set it separately on each device. It
-does not verify or extend the actual Canvas token expiration.
+Use **Key expiration date → Save date** after replacing a key. Sync includes the reminder. It does not verify or extend the token’s actual expiration.
 
-To replace the key, edit `CANVAS_ACCESS_TOKEN` in Render → Environment and choose
-**Save and deploy**, then wait for the deployment to finish. Update the reminder
-date in Better Canvas afterward. No frontend key or extra environment variable is needed.
+### Personal workspace sync
+
+- A private deployment with a PostgreSQL `DATABASE_URL` requires an app passphrase and a stable random `APP_SECRET` of at least 32 characters. The server creates the `bettercanvas_workspace` table on startup. Its database role needs permission to create and access that table. Use a TLS connection with a trusted certificate. External PostgreSQL hosts use full certificate verification. Prefer a dedicated database and back it up along with the encryption secret, stored separately. Changing or losing the secret makes existing data inaccessible. Changing the app passphrase alone leaves the database readable when using `APP_SECRET`.
+- Without a database URL, production remains browser-only. For development on a persistent machine, the server uses the ignored `.bettercanvas.sqlite` file with a configured passphrase and Node’s [built-in SQLite support](https://nodejs.org/api/sqlite.html). Node 22.12 needs `--experimental-sqlite` for this adapter. Node 24 works without a flag. Local-only encryption uses the app passphrase when there is no valid `APP_SECRET`. Keep the same secret when restarting. Never put the local database on ephemeral storage for production.
+- `POST /api/preferences` runs behind the existing origin and session checks. Only an account matching the server’s live Canvas snapshot can sync. The browser sends its last server revision and, on edits, a validated preferences document. The server accepts writes only at the matching revision, returning the current document to a stale device. The client merges local changes against its last common version and retries. Independent task fields and per-course settings merge separately. A date, start and end travel together. Newer server values resolve conflicts, including a remote deletion. No device clock sets precedence.
+- Preferences are bounded to 512 KiB per request. Pending changes and the last shared version are stored together under the account’s browser key. Acknowledged data is removed from browser storage unless offline access is on. Sync runs after edits, at startup, on focus, when visible again, on reconnect, and at 30-second intervals while visible. A stale Canvas identity triggers a recheck. A server revision going backwards blocks the write to avoid silent data loss. Check the database and secret before clearing unsent edits.
+- `POST /api/canvas-key` verifies a new key against the fixed Canvas profile endpoint. It replaces the live client, clears the old snapshot and ignores pending responses from the previous key. The server keeps the replacement in a separate encrypted record. A changed hosting token takes precedence at startup. The original environment token stays in hosting configuration. This deployment uses one Fastify instance. Browser sessions, StudentVUE data and offline snapshots are excluded from the shared document.
+- Database identifiers are keyed hashes. Records use authenticated AES-256-GCM encryption with separate key material for indexing and encryption. Keep database access and the host secret private. Anyone with an active site login can view the workspace and change its settings.
 
 ## Connect StudentVUE / Synergy grades
 
@@ -100,7 +103,8 @@ Set these in Render's Environment panel:
 | `CANVAS_BASE_URL`        | `https://mcpsmd.instructure.com`                                                                                                |
 | `CANVAS_ACCESS_TOKEN`    | Your own Canvas token; enter directly in Render                                                                                 |
 | `APP_PASSWORD`           | A separate strong app passphrase, at least 8 characters                                                                         |
-| `APP_SECRET`             | Optional. 32+ random characters that sign app sessions and encrypt saved StudentVUE sign-ins, in addition to `APP_PASSWORD`.    |
+| `APP_SECRET`             | Stable 32+ random characters. Required with a database. Also used for sessions and remembered StudentVUE sign-ins. |
+| `DATABASE_URL`           | Private PostgreSQL URL with TLS for cloud sync. See [setup](../README.md#turn-on-sync-for-an-existing-copy). |
 | `STUDENTVUE_PROXY_PROVIDER` | `mobile` (set by `render.yaml`) signs in directly with MCPS. Other options: `gradedurian` (the code default when unset) or `private` for your Worker. |
 | `STUDENTVUE_RELAY_URL` | Only for private mode: your HTTPS Worker URL ending in `/fulfillAxios`. |
 | `STUDENTVUE_RELAY_TOKEN` | Only for private mode: the same private value as the Worker's `RELAY_TOKEN`. Never sent to GradeDurian. |
@@ -110,11 +114,11 @@ The backend automatically uses `RENDER_EXTERNAL_URL` for the standard Render add
 
 To first deploy a public demo, leave the Canvas token and app passphrase empty. **This only serves sample data.** Add both secrets together before switching to live Canvas data. Live mode is protected by the app passphrase on every assignment-data route.
 
-The free service may sleep. The first visit can take longer while it wakes. Signing in keeps a device signed in for 30 days, renewed each day you open the app, and it survives sleeps and restarts: the session cookie carries its own HMAC-signed expiry instead of relying on server memory. Changing `APP_PASSWORD` or `APP_SECRET` signs every device out. Signing out takes effect immediately and deletes the cookie; the server's sign-out list is in memory, so a copied cookie would work again after a restart until it expires. The server's assignment snapshot is still in memory and reloads after a restart. This v1 uses one server instance. It does not need a cloud database or persistent disk.
+The free service may sleep. The first visit can take longer while it wakes. Signing in keeps a device signed in for 30 days, renewed each day you open the app, and it survives sleeps and restarts: the session cookie carries its own HMAC-signed expiry instead of relying on server memory. Changing `APP_PASSWORD` or `APP_SECRET` signs every device out. Signing out takes effect immediately and deletes the cookie; the server's sign-out list is in memory, so a copied cookie would work again after a restart until it expires. The server's assignment snapshot is still in memory and reloads after a restart. The server uses one instance. Cross-device sync requires persistent storage.
 
 ## Offline behavior
 
-The service worker caches only the app shell and static assets. Private API responses use `Cache-Control: no-store` and are excluded from service-worker caching. Turn on **Offline assignments** in Settings to save normalized assignment metadata in Dexie on a trusted device. Cached data is not encrypted and can be read by someone using that browser profile. No submission bodies, comments, attachments, or tokens are cached.
+The service worker caches only the app shell and static assets. Private API responses use `Cache-Control: no-store` and are excluded from service-worker caching. Turn on **Offline assignments** in Settings to save normalized assignment metadata in Dexie and keep a copy of synced preferences on a trusted device. Cached data is not encrypted and can be read by someone using that browser profile. No submission bodies, comments, attachments, or tokens are cached.
 
 The app refreshes on launch, after reconnecting, on focus when older than five minutes, and every five minutes while visible. Data older than 15 minutes is marked stale. Course snapshots update only after all pages succeed; failed courses retain their old data and timestamp. A server restart can temporarily remove its in-memory snapshots; opted-in device caches remain available offline.
 
@@ -147,6 +151,6 @@ docs/V1-PLAN.md       Original product and technical plan
 render.yaml          Render deployment configuration
 ```
 
-Dependencies are managed at the repository root; the small app does not need separate package installations. Uploads, messaging, notifications, multi-user OAuth, general school calendars, and syncing preferences across devices are outside v1.
+Dependencies are managed at the repository root; the small app does not need separate package installations. Uploads, messaging, notifications, multi-user OAuth, and general school calendars are outside v1.
 
 API references: [Canvas assignments](https://developerdocs.instructure.com/services/canvas/resources/assignments), [submissions](https://developerdocs.instructure.com/services/canvas/resources/submissions), [pagination](https://developerdocs.instructure.com/services/canvas/basics/file.pagination), [authentication](https://developerdocs.instructure.com/services/canvas/oauth2/file.oauth).

@@ -51,8 +51,8 @@ export function BellSchedule({ value, onChange, today }: {
     </p>
     {value.school === "custom" && <details open={!value.custom.length}>
       <summary>Edit bell times</summary>
-      <form onSubmit={saveCustom}>
-        <p>Enter your regular weekday times. Leave periods you don’t use blank. Saved only on this device.</p>
+      <form key={JSON.stringify(value.custom)} onSubmit={saveCustom}>
+        <p>Enter your regular weekday times. Leave periods you don’t use blank. These times apply to your workspace.</p>
         <div className="gb-bell-inputs">
           {Array.from({ length: 11 }, (_, period) => {
             const row = value.custom.find(b => b.period === period);

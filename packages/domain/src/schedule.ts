@@ -6,7 +6,7 @@ import type { Course } from "./index";
  * Nothing about any one student's timetable is built in. A course's period
  * comes from, in order:
  * 1. the period the user picked for it on the Courses page (saved per
- *    account on that device; -1 means "not in schedule"), then
+ *    account in Better Canvas; -1 means "not in schedule"), then
  * 2. a period written in its Canvas course name, code or section name,
  *    such as "Period 3", "Per. 3" or "P3".
  * Canvas has no real timetable field, so courses whose names do not say a

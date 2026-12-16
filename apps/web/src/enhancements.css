@@ -80,6 +80,7 @@
 .token-expiry-form { margin-top: 18px; }
 .token-expiry-form label { display: block; margin-bottom: 8px; font-weight: 600; }
 .token-expiry-form > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.token-expiry-form input[type="password"] { flex: 1 1 240px; }
 .token-expiry-form input {
   min-width: 0;
   max-width: 100%;

@@ -50,6 +50,26 @@ it("rejects reversed, zero-length and skipped times", () => {
   expect(timeError(date, "01:30", "03:15", defaults.zone)).toBe("");
   expect(timeError(date, "15:00", "14:00", defaults.zone)).toBeTruthy();
   expect(timeError(date, "15:00", "15:00", defaults.zone)).toBeTruthy();
+  expect(timeError(date, "", "15:00", defaults.zone)).toBeTruthy();
+});
+
+it("uses the end time in the workspace timezone on both sides of daylight saving", () => {
+  const interval = { ...task, date: "2026-11-01", time: "00:45", endTime: "02:15" };
+  const deadline = (zone: string) => withTasks(canvas, [interval], zone).assignments[0].dueAt;
+  expect(deadline("America/New_York")).toBe("2026-11-01T07:15:00.000Z");
+  expect(deadline("America/Los_Angeles")).toBe("2026-11-01T10:15:00.000Z");
+  expect(deadline("UTC")).toBe("2026-11-01T02:15:00.000Z");
+});
+
+it("prevents an open edit from rolling back a synced interval or restoring a deleted task", () => {
+  const original = { ...task, time: "13:00", endTime: "14:00" };
+  const editor = (tasks: typeof original[]) => renderToStaticMarkup(
+    h(TaskEditor, { ...workspace(original), prefs: { ...defaults, tasks }, task: original, close() {} }),
+  );
+  expect(editor([{ ...original, endTime: "15:00" }])).toContain("changed on another device");
+  expect(editor([])).toContain("deleted on another device");
+  expect(editor([])).not.toContain("Delete task");
+  expect(editor([{ ...original, done: true }])).toContain("Delete task");
 });
 
 it("shows an undated task without a course and offers edit and complete instead of hide", () => {

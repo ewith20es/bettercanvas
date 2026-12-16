@@ -1,8 +1,30 @@
-import type { PreferenceReply, PreferenceVersion, SharedPreferences } from "../../../packages/domain/src/preferences";
-import { api, ApiError, readLocal, saveLocal, type Preferences } from "./data";
+import type {
+  PreferenceReply,
+  PreferenceVersion,
+  SharedPreferences,
+} from "../../../packages/domain/src/preferences";
+import { api, ApiError, forgetLocalPrefs, readLocal, saveLocal, type Preferences } from "./data";
 import type { Task } from "./tasks";
 
-const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// UI objects and the server schema can emit fields in different orders.
+// Optional fields set to undefined also disappear in transit.
+function equal(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, i) => equal(item, b[i]))
+    );
+  const left = a as Record<string, unknown>,
+    right = b as Record<string, unknown>;
+  return (
+    Object.keys(left).every((key) => equal(left[key], right[key])) &&
+    Object.keys(right).every((key) => Object.hasOwn(left, key) || right[key] === undefined)
+  );
+}
 
 // Reapply only the edits made since this browser last saw the server version.
 // When both changed the same field, the newer server version takes precedence.
@@ -10,9 +32,12 @@ function choose<T>(base: T, local: T, remote: T) {
   return equal(base, remote) ? local : remote;
 }
 function mergeList(base: string[], local: string[], remote: string[]) {
-  const before = new Set(base), here = new Set(local), there = new Set(remote);
-  return [...new Set([...remote, ...local])].filter(id =>
-    choose(before.has(id), here.has(id), there.has(id)));
+  const before = new Set(base),
+    here = new Set(local),
+    there = new Set(remote);
+  return [...new Set([...remote, ...local])].filter((id) =>
+    choose(before.has(id), here.has(id), there.has(id)),
+  );
 }
 function mergeMap<T>(base: Record<string, T>, local: Record<string, T>, remote: Record<string, T>) {
   const result = { ...remote };
@@ -24,13 +49,15 @@ function mergeMap<T>(base: Record<string, T>, local: Record<string, T>, remote: 
   return result;
 }
 function mergeTasks(base: Task[], local: Task[], remote: Task[]) {
-  const before = new Map(base.map(t => [t.id, t]));
-  const here = new Map(local.map(t => [t.id, t]));
-  const there = new Map(remote.map(t => [t.id, t]));
+  const before = new Map(base.map((t) => [t.id, t]));
+  const here = new Map(local.map((t) => [t.id, t]));
+  const there = new Map(remote.map((t) => [t.id, t]));
   const schedule = ({ date, time, endTime }: Task) => ({ date, time, endTime });
   const tasks: Task[] = [];
   for (const id of new Set([...there.keys(), ...here.keys()])) {
-    const b = before.get(id), l = here.get(id), r = there.get(id);
+    const b = before.get(id),
+      l = here.get(id),
+      r = there.get(id);
     if (b && l && r) {
       tasks.push({
         id,
@@ -47,7 +74,11 @@ function mergeTasks(base: Task[], local: Task[], remote: Task[]) {
   }
   return tasks;
 }
-export function mergePreferences(b: SharedPreferences, l: SharedPreferences, r: SharedPreferences): SharedPreferences {
+export function mergePreferences(
+  b: SharedPreferences,
+  l: SharedPreferences,
+  r: SharedPreferences,
+): SharedPreferences {
   return {
     tasks: mergeTasks(b.tasks, l.tasks, r.tasks),
     hidden: mergeList(b.hidden, l.hidden, r.hidden),
@@ -65,7 +96,8 @@ export function mergePreferences(b: SharedPreferences, l: SharedPreferences, r: 
   };
 }
 
-export type CloudStatus = "local" | "checking" | "pending" | "saved" | "failed" | "invalid";
+export type CloudStatus =
+  "local" | "checking" | "pending" | "saved" | "failed" | "invalid" | "reconnect";
 type SyncEvents = {
   change: (prefs: Preferences, status: CloudStatus) => void;
   expired: () => void;
@@ -81,9 +113,14 @@ export class PreferenceSync {
   private running?: Promise<void>;
   private lifetime = new AbortController();
   private status: CloudStatus;
-  constructor(readonly account: string, readonly enabled: boolean, private events: SyncEvents) {
+  private cached: Preferences;
+  constructor(
+    readonly account: string,
+    readonly enabled: boolean,
+    private events: SyncEvents,
+  ) {
     const local = readLocal(account);
-    this.prefs = local.prefs;
+    this.prefs = this.cached = local.prefs;
     this.base = local.base;
     this.status = enabled ? "checking" : "local";
   }
@@ -98,8 +135,19 @@ export class PreferenceSync {
   private publish(status: CloudStatus, persist = false) {
     this.status = status;
     if (persist) {
-      try { saveLocal(this.account, this.prefs, this.base, this.dirty); }
-      catch { this.events.storageError(); }
+      try {
+        // Keep pending edits through a reload. After acknowledgement, only
+        // devices explicitly trusted for offline use need a permanent copy.
+        if (this.enabled && !this.prefs.offline && !this.dirty) {
+          // A different tab may have queued another edit since this save began.
+          if (equal(this.cached, readLocal(this.account).prefs)) forgetLocalPrefs(this.account);
+        } else {
+          saveLocal(this.account, this.prefs, this.base, this.dirty);
+          this.cached = this.prefs;
+        }
+      } catch {
+        this.events.storageError();
+      }
     }
     this.events.change(this.prefs, status);
   }
@@ -111,10 +159,13 @@ export class PreferenceSync {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.sync(), 350);
   }
-  sync() {
+  sync(manual = false) {
     clearTimeout(this.timer);
     if (!this.enabled || this.lifetime.signal.aborted) return Promise.resolve();
-    return this.running ??= this.exchange().finally(() => { this.running = undefined; });
+    if (manual && !this.running) this.publish(this.dirty ? "pending" : "checking");
+    return (this.running ??= this.exchange().finally(() => {
+      this.running = undefined;
+    }));
   }
   private async exchange() {
     try {
@@ -123,9 +174,12 @@ export class PreferenceSync {
       for (let attempt = 0; attempt < 4; attempt++) {
         const { revision, preferences } = this.base;
         const sent = this.dirty ? this.shared : undefined;
-        const result = await api<PreferenceReply>("preferences", "POST",
+        const result = await api<PreferenceReply>(
+          "preferences",
+          "POST",
           { account: this.account, revision, preferences: sent },
-          AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(20000)]));
+          AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(20000)]),
+        );
         if (this.lifetime.signal.aborted) return;
         if (result.preferences && result.revision > revision) {
           const next = this.dirty
@@ -146,7 +200,10 @@ export class PreferenceSync {
     } catch (error) {
       if (this.lifetime.signal.aborted) return;
       if (error instanceof ApiError && error.status === 401) return this.events.expired();
-      this.publish(error instanceof ApiError && [400, 413].includes(error.status) ? "invalid" : "failed");
+      if (error instanceof ApiError && error.status === 409) return this.publish("reconnect");
+      this.publish(
+        error instanceof ApiError && [400, 412, 413].includes(error.status) ? "invalid" : "failed",
+      );
     }
   }
   stop() {

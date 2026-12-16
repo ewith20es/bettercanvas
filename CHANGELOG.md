@@ -4,6 +4,33 @@ Newest entries first. Record what changed, why, verification, and unfinished wor
 Older entries below were reconstructed from Git history and session records; they
 are not claims of fresh testing. Current context lives in [PROJECT.md](PROJECT.md).
 
+## 2026-12-15 - Cross-device workspaces and timed tasks
+
+- Resolved the local personal-task merge conflicts while preserving the interval
+  editor. A dated interval ends at its deadline in the workspace timezone.
+  Undated times are labels. An open editor warns if another device changes
+  or deletes its task and preserves independent completion updates.
+- Added encrypted, account-scoped PostgreSQL storage and a development SQLite
+  adapter. The server validates matching Canvas accounts and checks revisions
+  before writing. The key form verifies and encrypts replacements separately.
+  The saved key never goes back to the browser.
+- Imported browser tasks, hidden work, submission marks, course settings,
+  layouts, bell preferences and key reminders. Changes save automatically and
+  merge with newer versions. Visible pages check every 30 seconds, on focus
+  and on reconnect. Offline downloads stay on the trusted device. StudentVUE
+  credentials, grades and what-if edits stay outside the sync document.
+- All 261 tests, typecheck and production build passed. The existing mobile
+  metadata test now requests its fixture's MP1 explicitly so it works year-round.
+  Checked encrypted storage, competing writes, restarts, independent copies and
+  key handling using synthetic data. Exercised PostgreSQL over a local PGlite
+  socket. Two browser sessions verified automatic pulls, edits in both directions,
+  interval conflicts, device clearing, offline settings and phone layouts.
+- No push or deployment. A read-only check found the Better Canvas service and
+  no Render-managed Postgres in the selected workspace. No live MCPS accounts
+  or external database connections were tested. Follow the [existing copy
+  setup](README.md#turn-on-sync-for-an-existing-copy) and open the original
+  browser first to import its saved work.
+
 ## 2026-12-14 - Optional task times
 
 Added a single time or same-day interval to the personal task editor and rows.

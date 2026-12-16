@@ -46,6 +46,7 @@ import { api, type Preferences } from "./data";
 import { timeError, type Task } from "./tasks";
 import { SUPPORT_DISCORD_URL } from "./support";
 import { TokenExpirySettings } from "./TokenExpiry";
+import { KeySettings, SyncSettings, type SyncProps } from "./SyncSettings";
 import {
   coursePeriod,
   periodFromCanvas,
@@ -80,7 +81,7 @@ function InPersonButton({ a, prefs, updatePrefs }: Pick<ViewProps, "prefs" | "up
   const label = checked ? "Undo submitted in person" : "Mark submitted in person";
   return (
     <button className="assignment-check-button icon-button" aria-pressed={checked}
-      aria-label={`${label}: ${a.name}`} title={`${label} (saved on this device only)`}
+      aria-label={`${label}: ${a.name}`} title={`${label} (only in Better Canvas)`}
       onClick={() => updatePrefs({ submittedInPerson: checked
         ? prefs.submittedInPerson.filter((id) => id !== assignmentKey(a))
         : [...prefs.submittedInPerson, assignmentKey(a)] })}>
@@ -240,8 +241,9 @@ function Row({
     </div>
   );
 }
-export function TaskEditor({ task, data, prefs, updatePrefs, close }: ViewProps & {
+export function TaskEditor({ task, data, prefs, updatePrefs, close, localOnly }: ViewProps & {
   task?: Task;
+  localOnly?: boolean;
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -250,9 +252,16 @@ export function TaskEditor({ task, data, prefs, updatePrefs, close }: ViewProps 
   const [time, setTime] = useState(task?.time ?? "");
   const [interval, setIntervalMode] = useState(!!task?.endTime);
   const [endTime, setEndTime] = useState(task?.endTime ?? "");
-  const error = timeError(date, time, interval ? endTime : "", prefs.zone);
+  // Keep an open draft from undoing a revision pulled while it was being edited.
+  // Completion is independent and is preserved when applying the edited fields.
+  const current = task && prefs.tasks.find(t => t.id === task.id);
+  const conflict = !task ? "" : !current ? "This task was deleted on another device."
+    : (["date", "time", "endTime", "name", "courseId"] as const).some(field => current[field] !== task[field])
+      ? "This task changed on another device. Reopen it to edit the latest version." : "";
+  const error = conflict || timeError(date, time, interval ? endTime : "", prefs.zone);
+  const incomplete = interval && (!time || !endTime);
   const courses = sortCourses(data.courses, prefs.coursePeriods)
-    .filter(c => !prefs.hidden.includes(c.id));
+    .filter(c => !prefs.hidden.includes(c.id) || c.id === task?.courseId);
   const [courseId, setCourseId] = useState(
     courses.find(c => c.id === task?.courseId)?.id ?? "",
   );
@@ -269,7 +278,7 @@ export function TaskEditor({ task, data, prefs, updatePrefs, close }: ViewProps 
     <dialog ref={dialog} className="detail-dialog" aria-labelledby="task-title" onCancel={close}>
       <form className="detail-inner task-form" onSubmit={event => {
         event.preventDefault();
-        if (!name.trim() || error) return;
+        if (!name.trim() || error || incomplete) return;
         const fields = { name: name.trim(), courseId, date, time: time || undefined,
           endTime: interval ? endTime : undefined };
         save(task
@@ -310,13 +319,18 @@ export function TaskEditor({ task, data, prefs, updatePrefs, close }: ViewProps 
           </label>}
         </div>
         {error && <p role="alert" className="field-help red-text">{error}</p>}
-        <p className="field-help">Saved in this browser only until you sign out or clear data. Tasks never affect grades.</p>
+        <p className="field-help">
+          {date && interval ? "The end time is the deadline. " : ""}
+          {!date && (time || interval) ? "Without a date, times are for display only. " : ""}
+          {localOnly && "Sync is off. This task stays in this browser until you sign out or clear data. "}
+          Tasks never affect grades.
+        </p>
         <div className="task-actions">
-          {task && <button type="button" className="text-button red-text" onClick={() => {
+          {task && !conflict && <button type="button" className="text-button red-text" onClick={() => {
             if (window.confirm(`Delete “${task.name}”?`)) save(prefs.tasks.filter(t => t.id !== task.id));
           }}>Delete task</button>}
           <button type="button" className="button" onClick={close}>Cancel</button>
-          <button type="submit" className="button primary" disabled={!name.trim() || !!error}>
+          <button type="submit" className="button primary" disabled={!name.trim() || !!error || incomplete}>
             {task ? "Save changes" : "Add task"}
           </button>
         </div>
@@ -643,12 +657,12 @@ export function Assignments(props: ViewProps) {
       </div>
       {filter === "missing" && (
         <p className="filter-help">
-          Missing in Canvas or past due without a recorded submission. Use the checkmark for work submitted in person; this is saved on this device only and does not change Canvas. Undo it from Submitted or All.
+          Missing in Canvas or past due without a recorded submission. Use the checkmark for work submitted in person; this is your own record and does not change Canvas. Undo it from Submitted or All.
         </p>
       )}
       {filter === "hidden" && (
         <p className="hidden-help">
-          Hidden from your workspace on this device. Use the eye button to
+          Hidden from your workspace. Use the eye button to
           restore an assignment. Nothing changes in Canvas.
         </p>
       )}
@@ -1078,7 +1092,7 @@ export function Courses(props: ViewProps) {
 }
 type InstallEvent = Event & { prompt: () => Promise<void> };
 export function Settings(
-  props: ViewProps & {
+  props: ViewProps & SyncProps & {
     logout?: () => Promise<void>;
     clearData: () => Promise<void>;
   },
@@ -1097,6 +1111,7 @@ export function Settings(
   }, []);
   return (
     <div className="settings-stack">
+      <SyncSettings {...props} />
       <section className="settings-card">
         <div className="settings-title">
           <ShieldCheck size={20} />
@@ -1135,7 +1150,9 @@ export function Settings(
               Open Canvas <ExternalLink size={14} />
             </a>
           </div>
-          {data.demo && (
+          {props.cloudEnabled ? (
+            <KeySettings demo={data.demo} offline={props.offline} refresh={props.refresh} />
+          ) : data.demo ? (
             <div className="setup-note">
               <strong>Ready for your own assignments?</strong>
               <p>
@@ -1147,14 +1164,13 @@ export function Settings(
                 The included README has the exact Render setup steps.
               </p>
             </div>
-          )}
-          {!data.demo && (
+          ) : (
             <p className="field-help">
-              Your token stays on the server. Update or revoke it through your
-              Canvas and hosting settings.
+              Your key stays on the server. Replace CANVAS_ACCESS_TOKEN in your hosting settings.
             </p>
           )}
           <TokenExpirySettings
+            key={data.account.id}
             date={prefs.canvasTokenExpiry}
             now={props.now}
             save={(canvasTokenExpiry) => updatePrefs({ canvasTokenExpiry })}
@@ -1175,7 +1191,7 @@ export function Settings(
             <select
               aria-label="Timezone"
               value={prefs.zone}
-              onChange={(e) => updatePrefs({ zone: e.target.value })}
+              onChange={(e) => updatePrefs({ zone: e.target.value as Preferences["zone"] })}
             >
               {[
                 "America/New_York",
@@ -1306,8 +1322,8 @@ export function Settings(
             <div>
               <strong>Clear saved data</strong>
               <p>
-                Remove personal tasks, cached assignments and local preferences. This does not
-                revoke your Canvas token.
+                Remove cached assignments and local settings. Synced tasks and preferences
+                stay on your website. Your Canvas key stays connected.
               </p>
             </div>
             <button className="button" onClick={() => setConfirm(true)}>
@@ -1317,7 +1333,7 @@ export function Settings(
           {confirm && (
             <div className="confirm-row">
               <span>
-                Clear personal tasks, saved assignments and preferences from this browser?
+                Clear data on this device? Synced changes will return when you reconnect.
               </span>
               <button className="button" onClick={() => setConfirm(false)}>
                 Cancel
@@ -1337,11 +1353,9 @@ export function Settings(
             <div className="setting-row">
               <div>
                 <strong>Sign out</strong>
-                <p>Ends this session and clears personal tasks and saved assignment data.</p>
+                <p>Ends this session and removes local copies. Synced changes stay on your website.</p>
               </div>
-              <button className="button" onClick={() => {
-                if (!prefs.tasks.length || window.confirm("Sign out and delete your personal tasks from this browser?")) void logout();
-              }}>
+              <button className="button" onClick={() => void logout()}>
                 <LogOut size={16} /> Sign out
               </button>
             </div>
@@ -1435,7 +1449,7 @@ export function Detail({
         <h2 id="detail-title">{a.name}</h2>
         <div className="in-person-detail">
           <InPersonButton a={a} prefs={prefs} updatePrefs={updatePrefs} />
-          <span>Submitted in person · your record on this device only</span>
+          <span>Submitted in person · your record in Better Canvas</span>
         </div>
         <div className="detail-badges">
           <Badge a={a} now={now} prefs={prefs} />
