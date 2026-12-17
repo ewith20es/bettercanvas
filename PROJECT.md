@@ -1,6 +1,6 @@
 # Better Canvas — current project context
 
-Last updated: **December 15, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
+Last updated: **December 16, 2026**. Read [CLAUDE.md](CLAUDE.md) for working rules
 and [CHANGELOG.md](CHANGELOG.md) for history.
 
 ## Purpose and stack
@@ -23,6 +23,10 @@ device-specific Canvas offline storage.
   and Render state before treating this dated snapshot as current.
 
 ## Current work and verification
+
+December 16: semester estimates average the rounded percentages of paired
+marking periods. Gradebook refresh can request the companion snapshot in
+memory. Verified locally with sample data, 263 tests and the production build.
 
 **December 15** — Personal copies now support encrypted, account-scoped sync.
 Hidden and completed work, timed tasks, course settings, layouts, bell schedules

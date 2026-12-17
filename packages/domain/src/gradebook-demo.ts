@@ -66,7 +66,16 @@ export function demoGradebook(periodIndex = 0): Gradebook {
   ];
   const courses: GradeCourse[] =
     periodIndex === 1
-      ? []
+      ? rows.map(([period, name, teacher, room, percent]) => {
+          const score = Math.round(percent - 3 + period % 4);
+          return {
+            id: `sample-${period}`, name, teacher, room, period,
+            marks: [{
+              name: "Quarter grade", percent: score, letter: letterFromPercent(score),
+              categories: [], assignments: [],
+            }],
+          };
+        })
       : rows.map(([period, name, teacher, room, percent, letter]) => ({
           id: `sample-${period}`,
           name,

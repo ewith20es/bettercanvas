@@ -77,8 +77,46 @@ export type GradebookConnection = {
   remembered: boolean;
   expiresAt: string | null;
   snapshot: Gradebook | null;
+  companion?: Gradebook;
+  semesterUnavailable?: boolean;
   schedule: TodaySchedule | null;
 };
+
+export const quarter = (name: string) =>
+  /^(?:mp|marking period|quarter|qtr|q)\s*([1-4])(?:\s+interim)?$/i.exec(name.trim())?.[1];
+
+export function companionPeriod(book: Gradebook) {
+  const current = quarter(book.period.name);
+  if (!current) return;
+  const other = Number(current) + (Number(current) % 2 ? 1 : -1);
+  const candidates = book.periods.filter(p => quarter(p.name) === String(other));
+  return candidates.find(p => !/interim/i.test(p.name)) ?? candidates[0];
+}
+
+export function semesterGrade(course: GradeCourse, current: number | null, book: Gradebook, companion?: Gradebook) {
+  const q = Number(quarter(book.period.name));
+  if (!q) return;
+  const first = q % 2 ? q : q - 1;
+  const other = q === first ? q + 1 : q - 1;
+  let previous: number | null = null;
+  if (companion && book.demo === companion.demo && Number(quarter(companion.period.name)) === other) {
+    const matches = companion.courses.filter(c =>
+      c.name.trim().toLowerCase() === course.name.trim().toLowerCase() && c.period === course.period);
+    if (matches.length === 1) {
+      const marks = matches[0].marks;
+      const mark = marks.find(m => m.name === companion.period.name)
+        ?? marks.find(m => Number(quarter(m.name)) === other)
+        ?? (marks.length === 1 && !quarter(marks[0].name) ? marks[0] : undefined);
+      previous = mark?.percent ?? null;
+    }
+  }
+  const rounded = (value: number | null) =>
+    value !== null && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+  const a = rounded(q === first ? current : previous);
+  const b = rounded(q === first ? previous : current);
+  const average = a === null || b === null ? null : (a + b) / 2;
+  return { first, a, b, average, letter: letterFromPercent(average) };
+}
 
 export function hasGradeScore(a: GradeAssignment) {
   return (

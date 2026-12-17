@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { companionPeriod } from "../../../packages/domain/src/gradebook";
 import type {
   Gradebook,
   GradebookConnection,
@@ -37,7 +38,7 @@ const credentials = z
   })
   .strict();
 const periodInput = z
-  .object({ period: z.number().int().min(0).max(50).optional() })
+  .object({ period: z.number().int().min(0).max(50).optional(), semester: z.boolean().optional() })
   .strict();
 const connectionAge = 60 * 60 * 1000;
 const renewWindow = 5 * 60 * 1000;
@@ -323,12 +324,29 @@ export function registerGradebook(
           .code(409)
           .send({ error: "Your grades are already refreshing. Please wait." });
       const cached = c.cache.get(period);
-      if (cached && Date.now() - Date.parse(cached.fetchedAt) < 20000) {
-        c.snapshot = cached;
-        return state(key, req.cookies[rememberCookie]);
-      }
       c.busy = true;
       try {
+        const result = async () => {
+          const response = state(key, req.cookies[rememberCookie]);
+          const other = parsed.data.semester && response.snapshot && companionPeriod(response.snapshot);
+          if (!other) return response;
+          const saved = c.cache.get(other.index);
+          try {
+            const companion = saved && Date.now() - Date.parse(saved.fetchedAt) < 20000
+              ? saved : await c.client.gradebook(other.index);
+            assertActive(key, c);
+            if (companion.period.index !== other.index) return { ...response, semesterUnavailable: true };
+            c.cache.set(other.index, companion);
+            return { ...response, companion };
+          } catch {
+            assertActive(key, c);
+            return { ...response, semesterUnavailable: true };
+          }
+        };
+        if (cached && Date.now() - Date.parse(cached.fetchedAt) < 20000) {
+          c.snapshot = cached;
+          return await result();
+        }
         const snapshot = await c.client.gradebook(period);
         assertActive(key, c);
         c.snapshot = snapshot;
@@ -342,7 +360,7 @@ export function registerGradebook(
           if (connections.get(key) === c) c.schedule = null;
         }
         assertActive(key, c);
-        return state(key, req.cookies[rememberCookie]);
+        return await result();
       } catch (e) {
         if (
           e instanceof SynergyError &&

@@ -332,6 +332,31 @@
   color: var(--text);
   margin: 4px 0 0;
 }
+.gb-semester {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.gb-semester strong {
+  color: var(--grade-accent);
+  font-size: 17px;
+}
+.gb-semester-pair {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.gb-course-table .gb-semester {
+  border: 0;
+  padding: 0;
+}
 .gb-card-foot {
   display: flex;
   align-items: flex-end;

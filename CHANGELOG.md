@@ -4,6 +4,18 @@ Newest entries first. Record what changed, why, verification, and unfinished wor
 Older entries below were reconstructed from Git history and session records; they
 are not claims of fresh testing. Current context lives in [PROJECT.md](PROJECT.md).
 
+## 2026-12-16 - Semester estimates
+
+Gradebook cards, table and details show both rounded marking periods and a
+color-coded semester estimate. MP1 pairs with MP2 and MP3 with MP4, preferring
+full companion periods over interims. The optional companion read uses the
+existing session cache and preserves the selected snapshot. Both quarters follow
+the selected grade source. What-if scores update the detail estimate.
+Missing percentages and ambiguous class matches show a dash.
+[MCPS rounding guidance](https://www.montgomeryschoolsmd.org/news/mcps-news/2025/12/secondary-student-grading/).
+263 tests and production build passed. Sample browser checks covered cards,
+table, combined mode and a what-if edit. Live StudentVUE pairing unverified.
+
 ## 2026-12-15 - Cross-device workspaces and timed tasks
 
 - Resolved the local personal-task merge conflicts while preserving the interval

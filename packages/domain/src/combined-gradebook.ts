@@ -4,6 +4,7 @@ import {
   hasGradeScore,
   letterFromPercent,
   pointsPercentage,
+  quarter,
   type GradeAssignment,
   type Gradebook,
   type GradeCourse,
@@ -62,8 +63,6 @@ function matchCourse(course: Course, courses: GradeCourse[]) {
 }
 
 type DatedAssignment = { row: Assignment; due: string };
-const quarter = (name: string) =>
-  /^(?:mp|marking period|quarter|qtr|q)\s*([1-4])(?:\s+interim)?$/i.exec(name.trim())?.[1];
 function scopedAssignment(
   row: Assignment,
   period: GradePeriod,

@@ -15,7 +15,27 @@ import {
   gradeDisplay,
   hasGradeScore,
   periodTiming,
+  companionPeriod,
+  semesterGrade,
 } from "../packages/domain/src/gradebook";
+
+it("pairs interim periods with the other full quarter and rounds each mark first", () => {
+  const book = demoGradebook();
+  const other = demoGradebook(1);
+  book.period = { ...book.period, name: "MP4 Interim" };
+  other.period = { ...other.period, name: "MP3" };
+  book.periods = [{ ...other.period, name: "MP3 Interim", index: 8 }, other.period, book.period];
+  expect(companionPeriod(book)).toEqual(other.period);
+  other.courses[0].marks[0].percent = 89.5;
+  const course = book.courses[0];
+  expect(semesterGrade(course, 88.5, book, other)).toMatchObject({
+    first: 3, a: 90, b: 89, average: 89.5, letter: "A",
+  });
+  expect(semesterGrade(course, null, book, other)?.average).toBeNull();
+  expect(semesterGrade(course, 0, book, other)?.average).toBe(45);
+  other.courses.push({ ...other.courses[0], id: "duplicate" });
+  expect(semesterGrade(course, 80, book, other)?.average).toBeNull();
+});
 
 const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -805,6 +825,28 @@ describe("private StudentVUE connection", () => {
       await app.close();
     }
   });
+  it("loads a second quarter without changing the selected StudentVUE period", async () => {
+    const client = fakeClient();
+    client.gradebook.mockResolvedValueOnce(liveSnapshot())
+      .mockRejectedValueOnce(new SynergyError("Unavailable"))
+      .mockResolvedValueOnce({ ...demoGradebook(1), demo: false });
+    const app = await buildApp(config, undefined, () => client);
+    try {
+      const headers = await login(app);
+      await app.inject({ method: "POST", url: "/api/gradebook/connect", headers,
+        payload: { username: "student", password: "secret" } });
+      const load = async () => (await app.inject({
+        method: "POST", url: "/api/gradebook/refresh", headers, payload: { period: 0, semester: true },
+      })).json();
+      expect(await load()).toMatchObject({ semesterUnavailable: true, snapshot: { period: { index: 0 } } });
+      expect(await load()).toMatchObject({ companion: { period: { index: 1 } }, snapshot: { period: { index: 0 } } });
+      expect(client.gradebook).toHaveBeenLastCalledWith(1);
+      expect((await app.inject({ url: "/api/gradebook", headers })).json().snapshot.period.index).toBe(0);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("preserves the last successful grades on an upstream failure and clears on disconnect", async () => {
     const client = fakeClient();
     client.gradebook

@@ -42,6 +42,8 @@ import {
   hasGradeScore,
   letterFromPercent,
   periodTiming,
+  quarter,
+  semesterGrade,
   pointsPercentage,
   type Gradebook as GradebookData,
   type GradebookConnection,
@@ -225,6 +227,7 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
       try {
         const c = await api<GradebookConnection>("gradebook/refresh", "POST", {
           period: viewedPeriod,
+          semester: true,
         });
         if (active.current) setConnection(c);
       } catch {
@@ -324,6 +327,23 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
   const data = useMemo(() => combined && official
     ? combinedGradebook(official, sample ? demoGradebookCanvas() : canvas) : official,
     [combined, official, sample, canvas]);
+  const companion = useMemo(() => {
+    const other = sample ? demoGradebook(sample.period.index === 0 ? 1 : 0) : connection?.companion;
+    return combined && other ? combinedGradebook(other, sample ? demoGradebookCanvas() : canvas) : other;
+  }, [sample, connection, combined, canvas]);
+  const semester = (course: GradeCourse, value = course.marks[0]?.percent ?? null, whatIf = false) => {
+    if (!data) return null;
+    const result = semesterGrade(course, value, data, companion);
+    if (!result) return null;
+    const { first, a, b, letter, average } = result;
+    return (
+      <span className="gb-semester" data-grade={gradeTone(letter)}>
+        <span>{whatIf ? "What-if · " : ""}Semester {(first + 1) / 2} estimate</span>
+        <strong>{average === null ? "—" : `${letter} (${percent(average)})`}</strong>
+        <span className="gb-semester-pair">MP{first} {percent(a)} · MP{first + 1} {percent(b)}</span>
+      </span>
+    );
+  };
   // The preview uses a stand-in schedule so the countdown is still visible.
   const sampleSchedule = useRef(
     demoSchedule(new Date().getHours() * 60 + new Date().getMinutes()),
@@ -348,7 +368,7 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
       setSample(demoGradebook(period ?? sample.period.index));
       return;
     }
-    void run("gradebook/refresh", { period: period ?? data?.period.index });
+    void run("gradebook/refresh", { period: period ?? data?.period.index, semester: true });
     if (combined && period === undefined && !canvas.demo) void refreshCanvas();
   };
   const preview = () => {
@@ -706,6 +726,10 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
               {!sample && canvasStatus && ` ${canvasStatus}`}
             </p>}
             {!sample && canvas.demo && <p className="gb-bell-note">Connect Canvas to use unofficial grades.</p>}
+            {quarter(data.period.name) && <p className="gb-bell-note">
+              Semester estimates average the two rounded marking period grades. A dash means a grade is unavailable.
+              {!sample && connection?.semesterUnavailable && " Couldn’t load the other marking period. Refresh to retry."}
+            </p>}
           </div>
           {!sample && (automatic ? <details className="gb-bells"><summary>Using today’s StudentVUE bell times · Fallback settings</summary><BellSchedule value={bells} onChange={chooseBells} today={schoolClock(tick).date} /></details> : <BellSchedule value={bells} onChange={chooseBells} today={schoolClock(tick).date} />)}
           {sample && (
@@ -731,6 +755,7 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
               <CourseDetails
                 key={`${combined}:${data.period.index}:${selected.id}`}
                 course={selected}
+                semester={(value, changed) => semester(selected, value, changed)}
                 controls={controls}
               />
             </>
@@ -786,6 +811,7 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
                           </strong>
                           <span className="gb-view-button">View</span>
                         </div>
+                        {semester(c)}
                       </button>
                     );
                   })}
@@ -799,6 +825,7 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
                         <th>Course Name</th>
                         <th>Teacher</th>
                         <th>Grade</th>
+                        {quarter(data.period.name) && <th>Semester</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -842,6 +869,7 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
                               <strong>{grade.letter}</strong>
                               {m && <CoursePercentage mark={m} />}
                             </td>
+                            {quarter(data.period.name) && <td>{semester(c)}</td>}
                           </tr>
                         );
                       })}
@@ -904,9 +932,11 @@ export function Gradebook({ canvas, prefs, updatePrefs, canvasStatus, refreshCan
 
 function CourseDetails({
   course,
+  semester,
   controls,
 }: {
   course: GradeCourse;
+  semester: (value: number | null, changed: boolean) => ReactNode;
   controls: ReactNode;
 }) {
   const [markIndex, setMarkIndex] = useState(0);
@@ -945,7 +975,7 @@ function CourseDetails({
         )}
       </div>
       {mark ? (
-        <MarkDetails key={markIndex} mark={mark} controls={controls} />
+        <MarkDetails key={markIndex} mark={mark} controls={controls} semester={semester} />
       ) : (
         <div className="gb-empty">
           {controls}
@@ -1031,9 +1061,11 @@ function ScoreField({
 
 function MarkDetails({
   mark,
+  semester,
   controls,
 }: {
   mark: GradeMark;
+  semester: (value: number | null, changed: boolean) => ReactNode;
   controls: ReactNode;
 }) {
   const [query, setQuery] = useState(""),
@@ -1166,6 +1198,7 @@ function MarkDetails({
         )}
       </div>
       {mark.canvasEstimateReason && <p>{mark.canvasEstimateReason}</p>}
+      {semester(changed ? estimate : mark.percent, changed)}
       <div
         className="gb-bar gb-bar-total"
         data-grade={
